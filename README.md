@@ -79,6 +79,12 @@ Um por rodada, sorteado sem repetir o anterior. Todos de 30 a 90 s, para 3 a 10 
   Espaço (ou dois toques) dá um tranco que empurra. Caiu na água, saiu. O último no gelo vence.
 - **Conta-bichos**: 3 rodadas. Aparece qual bicho contar e uma manada atravessa o pasto, misturada com
   outros bichos. Espaço (ou +1) soma, ↓ (ou −1) desfaz. Na mosca vale 10, errou por 1 vale 6, por 2 vale 3.
+- **Tinta**: 40 s pintando o chão quadriculado com a sua cor por onde passa (e cobrindo a dos outros).
+  Baldes 🪣 pintam uma mancha grande em volta. Mais chão pintado vence.
+- **Cofre**: cada um tem uma fila de cofres com senhas de 1 a 100 (diferentes para cada pessoa). Digite e
+  aperte Enter: o cofre diz mais alto ou mais baixo. Mais cofres abertos em 40 s vence.
+- **Balões**: balões sobem balançando; clique ou toque para estourar. Colorido +1, dourado +3, preto 💀 −2.
+  Cada balão é de quem clicar primeiro.
 
 Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 
@@ -88,7 +94,8 @@ Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 - `shared/board.js` os tabuleiros (grafos de casas montados a partir de pontos fixos e trilhas curvas), distâncias, caminho até o baú e sorteio do baú
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
 - `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`, `ritmo.js`,
-  `holofotes.js`, `sequencia.js`, `palco.js`, `banquisa.js`, `contagem.js`: um arquivo por minigame,
+  `holofotes.js`, `sequencia.js`, `palco.js`, `banquisa.js`, `contagem.js`,
+  `tinta.js`, `cofre.js`, `baloes.js`: um arquivo por minigame,
   determinístico pela semente; `shared/arena.js` o que as arenas vistas de cima têm em comum
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)

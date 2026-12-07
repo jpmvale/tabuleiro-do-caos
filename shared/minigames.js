@@ -13,6 +13,9 @@ import { SEQ, createSeq, stepSeq, seqKey, seqRanking, seqBot, showing, seqTimeLe
 import { STAGE, createStage, stepStage, stageInput, stageRanking, stageBot, stageMult } from './palco.js';
 import { FLOE, createFloe, stepFloe, floeInput, floeRanking, floeBot } from './banquisa.js';
 import { COUNT, createCount, stepCount, countInput, countRanking, countBot, countPhase, animalsAt } from './contagem.js';
+import { PAINT, createPaint, stepPaint, paintInput, paintRanking, paintBot, paintGrid } from './tinta.js';
+import { SAFE, createSafe, stepSafe, safeGuess, safeRanking, safeBot } from './cofre.js';
+import { BALLOON, createBalloon, stepBalloon, balloonPop, balloonRanking, balloonBot, balloonAt } from './baloes.js';
 import { KART, createKart, stepKart, kartInput, kartRanking, kartBot } from './kart.js';
 
 const r = v => Math.round(v);
@@ -180,6 +183,46 @@ export const MINIGAMES = {
       };
     },
     bot: countBot,
+  },
+  tinta: {
+    info: PAINT,
+    create: (ids, seed, opts) => createPaint(ids, seed, opts),
+    step: stepPaint,
+    input: (run, id, m) => { if (m.k === 'mv') paintInput(run, id, m.x, m.y); },
+    ranking: paintRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, end: run.dur, g: paintGrid(run),
+      bk: run.buckets.map(b => [b.id, r(b.x), r(b.y)]),
+      p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), p.n, p.cells]),
+    }),
+    bot: paintBot,
+  },
+  cofre: {
+    info: SAFE,
+    create: (ids, seed, opts) => createSafe(ids, seed, opts),
+    step: stepSafe,
+    input: (run, id, m) => { if (m.k === 'g') safeGuess(run, id, m.v); },
+    ranking: safeRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, end: run.dur,
+      p: [...run.players.values()].map(p => [p.id, p.opened, p.tries, p.last, p.hint, p.lo, p.hi, p.total]),
+    }),
+    bot: safeBot,
+  },
+  baloes: {
+    info: BALLOON,
+    create: (ids, seed, opts) => createBalloon(ids, seed, opts),
+    step: stepBalloon,
+    input: (run, id, m) => { if (m.k === 'pop') balloonPop(run, id, m.n, m.at); },
+    ranking: balloonRanking,
+    // vão os parâmetros dos balões na tela (o cliente anima pelo relógio) e quem estourou os últimos
+    snap: run => ({
+      tt: Math.round(run.t * 1000) / 1000, end: run.dur,
+      b: run.list.filter(b => b.t0 <= run.t + 0.5 && !run.popped.has(b.id) && (b.t0 > run.t || balloonAt(b, run.t))).map(b => [b.id, b.t0, b.x0, b.v, b.amp, b.f, b.ph, b.type, b.c]),
+      x: [...run.popped].slice(-12).map(([n, who]) => [n, who]),
+      p: [...run.players.values()].map(p => [p.id, p.score, p.pops]),
+    }),
+    bot: balloonBot,
   },
 };
 export const MINIGAME_IDS = Object.keys(MINIGAMES);

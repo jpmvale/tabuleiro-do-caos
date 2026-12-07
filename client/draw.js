@@ -14,6 +14,8 @@ import { SEQ_ICONS } from '/shared/sequencia.js';
 import { STAGE, LANE_KEYS, LANE_COLORS } from '/shared/palco.js';
 import { FLOE, floeShape, floeOutline } from '/shared/banquisa.js';
 import { COUNT } from '/shared/contagem.js';
+import { PAINT } from '/shared/tinta.js';
+import { BALLOON, balloonAt } from '/shared/baloes.js';
 
 const ICON = { item: '🎁', sorte: '?', inicio: '★' };
 
@@ -843,4 +845,137 @@ export function drawCount(ctx, cv, S, me, snaps, now) {
   }
   const byId = new Map(S.players.map(p => [p.id, p]));
   scoreboard(ctx, b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[1], p[0] === me]; }), `🐾 Pontos · rodada ${b.ri}/${b.nr}`);
+}
+
+// ---------- minigame Tinta ----------
+export function drawPaint(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#1a1620'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const fr = arenaFrame(cv, snaps, now, PAINT.w, PAINT.h), { b, s, X, Y } = fr;
+  const byId = new Map(S.players.map(p => [p.id, p])), colorOf = new Map(b.p.map(p => [p[3], (byId.get(p[0]) || {}).color || '#888']));
+  ctx.fillStyle = '#ece6da'; ctx.fillRect(X(0), Y(0), PAINT.w * s, PAINT.h * s);
+  const C = PAINT.cell * s;
+  for (let i = 0; i < b.g.length; i++) {
+    const ch = b.g[i];
+    if (ch === '.') continue;
+    const c = i % PAINT.cols, r = (i / PAINT.cols) | 0;
+    ctx.fillStyle = colorOf.get(parseInt(ch, 36)) || '#888';
+    ctx.fillRect(X(c * PAINT.cell) - 0.5, Y(r * PAINT.cell) - 0.5, C + 1, C + 1);
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,.06)'; ctx.lineWidth = 1;
+  for (let c = 1; c < PAINT.cols; c++) { ctx.beginPath(); ctx.moveTo(X(c * PAINT.cell), Y(0)); ctx.lineTo(X(c * PAINT.cell), Y(PAINT.h)); ctx.stroke(); }
+  for (let r = 1; r < PAINT.rows; r++) { ctx.beginPath(); ctx.moveTo(X(0), Y(r * PAINT.cell)); ctx.lineTo(X(PAINT.w), Y(r * PAINT.cell)); ctx.stroke(); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.round(30 * s * (1 + 0.08 * Math.sin(now / 150)))}px system-ui`;
+  for (const [, x, y] of b.bk) ctx.fillText('🪣', X(x), Y(y));
+  for (const p of b.p) {
+    const [x, y] = lerpPos(fr, p), pl = byId.get(p[0]) || { name: '?', color: '#888' };
+    dot(ctx, X(x), Y(y), PAINT.r * s, pl.color, p[0] === me, pl.name, s);
+  }
+  if (!countdown(ctx, cv, b.tt)) {
+    const total = PAINT.cols * PAINT.rows;
+    const rows = b.p.slice().sort((p, q) => q[4] - p[4]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', `${Math.round(p[4] / total * 100)}%`, p[0] === me]; });
+    scoreboard(ctx, rows, `🎨 Chão pintado · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
+  }
+}
+
+// ---------- minigame Cofre ----------
+export function drawSafe(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#14161c'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), mine = b.p.find(p => p[0] === me), u = Math.min(cv.width, cv.height) / 560;
+  const cx = cv.width / 2, cy = cv.height / 2 - 20 * u, W = 300 * u, H = 260 * u;
+  // o cofre: caixa de aço com o mostrador girando um pouco a cada tentativa
+  ctx.fillStyle = '#4a5260'; roundRect(ctx, cx - W / 2, cy - H / 2, W, H, 18 * u); ctx.fill();
+  ctx.lineWidth = 6 * u; ctx.strokeStyle = '#2b3038'; ctx.stroke();
+  ctx.fillStyle = '#5c6575'; roundRect(ctx, cx - W / 2 + 18 * u, cy - H / 2 + 18 * u, W - 36 * u, H - 36 * u, 10 * u); ctx.fill();
+  const open = mine && mine[4] === 'abriu' && b.tt - 0 >= 0;
+  ctx.beginPath(); ctx.arc(cx, cy - 18 * u, 58 * u, 0, Math.PI * 2); ctx.fillStyle = open ? '#ffd23f' : '#c9ced6'; ctx.fill();
+  ctx.lineWidth = 4 * u; ctx.strokeStyle = '#2b3038'; ctx.stroke();
+  const ang = ((mine?.[7] || 0) * 0.9) % (Math.PI * 2);
+  for (let k = 0; k < 20; k++) { const a = ang + k / 20 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 46 * u, cy - 18 * u + Math.sin(a) * 46 * u); ctx.lineTo(cx + Math.cos(a) * 56 * u, cy - 18 * u + Math.sin(a) * 56 * u); ctx.stroke(); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#2b3038'; ctx.font = `bold ${Math.round(34 * u)}px system-ui`;
+  ctx.fillText(mine?.[3] ?? '?', cx, cy - 18 * u);
+  if (countdown(ctx, cv, b.tt)) return;
+  if (mine) {
+    const msg = { alto: '⬆️ Mais alto!', baixo: '⬇️ Mais baixo!', abriu: '🔓 Abriu! Próximo cofre…' }[mine[4]] || 'Chute um número de 1 a 100';
+    ctx.fillStyle = mine[4] === 'abriu' ? '#ffd23f' : '#fff'; ctx.font = `bold ${Math.round(26 * u)}px system-ui`;
+    ctx.fillText(msg, cx, cy + 70 * u);
+    ctx.fillStyle = '#aab'; ctx.font = `${Math.round(17 * u)}px system-ui`;
+    ctx.fillText(`Cofre nº ${mine[1] + 1} · está entre ${mine[5]} e ${mine[6]} · ${mine[2]} tentativa${mine[2] === 1 ? '' : 's'}`, cx, cy + H / 2 + 30 * u);
+  }
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  const rows = b.p.slice().sort((p, q) => q[1] - p[1] || (p[6] - p[5]) - (q[6] - q[5])).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', `🔓 ${p[1]}`, p[0] === me]; });
+  scoreboard(ctx, rows, `🔐 Cofres · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
+}
+
+// ---------- minigame Balões ----------
+// usa o relógio do "Toque no ritmo" (beatOnSnap) para animar os balões
+const bal = { mine: new Set(), last: new Map(), seen: new Set(), pops: [], view: null };
+export function balloonReset() { bal.mine.clear(); bal.last.clear(); bal.seen.clear(); bal.pops = []; }
+const BAL_COLORS = ['#ff5a5f', '#4fa3ff', '#5bd46a', '#c77dff', '#ff9f43', '#3dd6d0'];
+const balObj = q => ({ id: q[0], t0: q[1], x0: q[2], v: q[3], amp: q[4], f: q[5], ph: q[6], type: q[7], c: q[8] });
+export function balloonTry(px, py, now, snaps) {
+  const b = snaps.at(-1), w = arenaScreenToWorld(px, py);
+  if (!b || !w || beat.off == null || b.tt < 0) return null;
+  const t = songT(now);
+  let best = null, bd = BALLOON.r * 1.2;
+  for (const q of b.b) {
+    if (bal.mine.has(q[0])) continue;
+    const pos = balloonAt(balObj(q), t); if (!pos) continue;
+    const d = Math.hypot(w[0] - pos[0], (w[1] - pos[1]) * 0.85);
+    if (d < bd) { bd = d; best = [q, pos]; }
+  }
+  if (!best) return null;
+  bal.mine.add(best[0][0]);
+  bal.pops.push({ x: best[1][0], y: best[1][1], t0: now, txt: { n: '+1', g: '+3', x: '−2' }[best[0][7]], color: '#fff' });
+  return { t: 'mi', k: 'pop', n: best[0][0], at: Math.round(t * 1000) / 1000 };
+}
+export function drawBalloons(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#0f1a2c'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), v = fit(cv, BALLOON.w, BALLOON.h, 20), { s } = v, X = x => v.ox + x * s, Y = y => v.oy + y * s;
+  arenaView = v; bombView = null;
+  const g = ctx.createLinearGradient(0, Y(0), 0, Y(BALLOON.h)); g.addColorStop(0, '#6fb7ff'); g.addColorStop(1, '#cfe9ff');
+  ctx.fillStyle = g; ctx.fillRect(X(0), Y(0), BALLOON.w * s, BALLOON.h * s);
+  ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(0), BALLOON.w * s, BALLOON.h * s); ctx.clip();
+  // nuvens de contorno torto
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  for (let k = 0; k < 4; k++) { const cx = ((k * 260 + now / 60) % (BALLOON.w + 200)) - 100, cy = 70 + k * 90; for (let j = 0; j < 4; j++) { ctx.beginPath(); ctx.ellipse(X(cx + j * 28), Y(cy + (j % 2) * 8), 34 * s, 20 * s, 0, 0, Math.PI * 2); ctx.fill(); } }
+  const t = songT(now), byId = new Map(S.players.map(p => [p.id, p])), R = BALLOON.r * s;
+  const popped = new Map(b.x.map(([n, who]) => [n, who]));
+  for (const [n, who] of popped) {
+    if (bal.seen.has(n)) continue;
+    bal.seen.add(n);
+    const pos = bal.last.get(n);
+    if (pos && who !== me) bal.pops.push({ x: pos[0], y: pos[1], t0: now, txt: '💥', color: (byId.get(who) || {}).color || '#fff' });
+  }
+  for (const q of b.b) {
+    if (bal.mine.has(q[0]) || popped.has(q[0])) continue;
+    const o = balObj(q), pos = balloonAt(o, t);
+    if (!pos) continue;
+    bal.last.set(o.id, pos);
+    const x = X(pos[0]), y = Y(pos[1]);
+    ctx.strokeStyle = 'rgba(60,60,60,.6)'; ctx.lineWidth = 1.5 * s; ctx.beginPath(); ctx.moveTo(x, y + R * 1.15);
+    ctx.quadraticCurveTo(x + Math.sin(t * 3 + o.ph) * 8 * s, y + R * 1.8, x, y + R * 2.6); ctx.stroke();
+    const color = o.type === 'g' ? '#ffd23f' : o.type === 'x' ? '#24242c' : BAL_COLORS[o.c];
+    ctx.beginPath(); ctx.ellipse(x, y, R * 0.92, R * 1.12, 0, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 5 * s, y + R * 1.2); ctx.lineTo(x + 5 * s, y + R * 1.2); ctx.lineTo(x, y + R * 1.05); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x - R * 0.35, y - R * 0.45, R * 0.18, R * 0.3, -0.5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fill();
+    if (o.type === 'g') { ctx.lineWidth = 3 * s; ctx.strokeStyle = '#c98a00'; ctx.beginPath(); ctx.ellipse(x, y, R * 0.92, R * 1.12, 0, 0, Math.PI * 2); ctx.stroke(); }
+    if (o.type !== 'n') { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `bold ${Math.round(R * (o.type === 'g' ? 0.75 : 0.9))}px system-ui`; ctx.fillStyle = '#7a4a00'; ctx.fillText(o.type === 'g' ? '+3' : '💀', x, y + 2); }
+  }
+  ctx.restore();
+  bal.pops = bal.pops.filter(p => now - p.t0 < 600);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const p of bal.pops) {
+    const a = (now - p.t0) / 600;
+    ctx.globalAlpha = 1 - a; ctx.font = `bold ${Math.round(26 * s)}px system-ui`; ctx.fillStyle = p.color;
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(p.txt, X(p.x), Y(p.y) - a * 30 * s); ctx.fillText(p.txt, X(p.x), Y(p.y) - a * 30 * s);
+    ctx.globalAlpha = 1;
+  }
+  if (!countdown(ctx, cv, b.tt)) {
+    const rows = b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[1], p[0] === me]; });
+    scoreboard(ctx, rows, `🎈 Pontos · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
+  }
 }
