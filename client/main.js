@@ -1,0 +1,232 @@
+// Cliente: rede, lobby, painéis e o laço de desenho.
+import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
+import { SPACES, SPACE, distance } from '/shared/board.js';
+import { drawBoard, drawRun } from './draw.js';
+import { beep } from './audio.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let ws, me = null, S = null, roomCode = '', deadline = 0, snaps = [], picking = null, lastActions = '';
+const fx = { dice: null, floats: [] };
+
+// ---------- rede ----------
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => { $('status').textContent = ''; send({ t: 'name', name: myName() }); if (auto) { auto = false; join(autoCode); } };
+  ws.onclose = () => { $('status').textContent = 'Conexão perdida. Tentando de novo…'; showLobby(); setTimeout(connect, 2000); };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
+}
+const send = m => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+const myName = () => ($('name').value.trim() || 'Jogador').slice(0, 16);
+
+function onMsg(m) {
+  switch (m.t) {
+    case 'hello': case 'rooms': renderRooms(m.rooms); break;
+    case 'error': $('status').textContent = m.msg; showLobby(); break;
+    case 'welcome':
+      me = m.id; roomCode = m.code;
+      history.replaceState(null, '', `/?sala=${m.code}`);
+      $('lobby').classList.add('hidden'); $('game').classList.remove('hidden');
+      $('roomCode').textContent = `Sala ${m.code}${m.spectator ? ' · assistindo' : ''}`;
+      resize();
+      break;
+    case 'left': showLobby(); break;
+    case 'state': {
+      const prev = S; S = m; deadline = performance.now() + m.wait * 1000;
+      if (S.phase !== 'minigame') snaps = [];
+      if (prev && prev.turn?.pid !== S.turn?.pid && S.turn?.pid === me) beep('vez');
+      render();
+      break;
+    }
+    case 'log': addLog(esc(m.text), m.k); break;
+    case 'chat': addLog(`<b style="color:${esc(m.color)}">${esc(m.name)}:</b> ${esc(m.text)}`, 'chat'); break;
+    case 'fx': {
+      const p = S?.players.find(p => p.id === m.id);
+      if (m.k === 'dado') { fx.dice = { text: m.dice.length > 1 ? `${m.dice.join('+')}=${m.total}` : String(m.total), name: p?.name || '', until: performance.now() + 1500 }; beep('dado'); }
+      if (m.k === 'trofeu') { fx.floats.push({ id: m.id, text: '🏆 +1', t0: performance.now() }); beep('trofeu'); }
+      break;
+    }
+    case 'mgstart': snaps = []; break;
+    case 'mg': snaps.push({ ...m, at: performance.now() }); if (snaps.length > 30) snaps.shift(); break;
+  }
+}
+
+// ---------- lobby ----------
+function renderRooms(list) {
+  const el = $('roomList');
+  if (!list?.length) { el.innerHTML = '<em>Nenhuma sala aberta. Crie uma!</em>'; return; }
+  el.innerHTML = '';
+  for (const r of list) {
+    const b = document.createElement('button');
+    const ph = { espera: 'esperando', minigame: 'minigame', fim: 'acabando' }[r.phase] || 'em jogo';
+    b.innerHTML = `<span><b>${esc(r.code)}</b> · ${ph}</span><span>${r.players}/${r.max}</span>`;
+    b.onclick = () => join(r.code);
+    el.appendChild(b);
+  }
+}
+function join(code, create = false) {
+  localStorage.setItem('caos.name', myName());
+  send({ t: 'name', name: myName() });
+  send({ t: 'join', code, create, priv: create, rounds: +$('roundSel').value });
+}
+function showLobby() {
+  me = null; S = null;
+  $('game').classList.add('hidden'); $('lobby').classList.remove('hidden');
+  $('log').innerHTML = '';
+  history.replaceState(null, '', '/');
+  send({ t: 'rooms' });
+}
+$('name').value = localStorage.getItem('caos.name') || '';
+for (const n of ROUNDS.options) $('roundSel').insertAdjacentHTML('beforeend', `<option value="${n}" ${n === ROUNDS.default ? 'selected' : ''}>${n} rodadas</option>`);
+$('playPub').onclick = () => join('PUBLICA');
+$('playNew').onclick = () => join('', true);
+$('jGo').onclick = () => $('jCode').value.trim() && join($('jCode').value.trim());
+$('jCode').onkeydown = e => { if (e.key === 'Enter') $('jGo').click(); };
+$('quit').onclick = () => send({ t: 'leave' });
+$('copyInv').onclick = () => {
+  const link = `${location.origin}/?sala=${roomCode}`;
+  navigator.clipboard?.writeText(link).then(() => addLog(`Link copiado: ${esc(link)}`, 'info'), () => addLog(esc(link), 'info'));
+};
+$('chatIn').onkeydown = e => {
+  if (e.key === 'Enter') { const t = $('chatIn').value.trim(); if (t) send({ t: 'chat', text: t }); $('chatIn').value = ''; $('chatIn').blur(); }
+  if (e.key === 'Escape') $('chatIn').blur();
+  e.stopPropagation();
+};
+
+// ---------- painéis ----------
+const nameOf = id => S?.players.find(p => p.id === id)?.name || '?';
+const meP = () => S?.players.find(p => p.id === me);
+function addLog(html, k = '') {
+  const el = $('log'), d = document.createElement('div');
+  d.className = k; d.innerHTML = html; el.appendChild(d);
+  while (el.children.length > 200) el.firstChild.remove();
+  el.scrollTop = el.scrollHeight;
+}
+
+const PHASE = { espera: 'Esperando', ordem: 'Ordem de jogo', tabuleiro: 'Tabuleiro', minigame: 'Minigame', premios: 'Prêmios', fim: 'Fim de jogo' };
+function render() {
+  if (!S) return;
+  $('tRound').textContent = S.round ? `Rodada ${S.round}/${S.rounds}` : `${S.rounds} rodadas`;
+  $('tPhase').textContent = PHASE[S.phase] + (S.turn ? ` · vez de ${nameOf(S.turn.pid)}` : '');
+  renderPlayers(); renderActions(); renderOverlay();
+}
+
+function renderPlayers() {
+  const order = S.order.length ? S.order : S.players.map(p => p.id);
+  const list = order.map(id => S.players.find(p => p.id === id)).filter(Boolean);
+  $('plist').innerHTML = list.map((p, i) => `
+    <div class="pl ${S.turn?.pid === p.id ? 'turn' : ''} ${p.id === me ? 'me' : ''}">
+      <span class="ord">${S.order.length ? i + 1 + 'º' : ''}</span>
+      <span class="dot" style="background:${esc(p.color)}"></span>
+      <span class="nm">${S.host === p.id ? '👑 ' : ''}${esc(p.name)} ${p.bot ? '<small>bot</small>' : ''}</span>
+      <span class="sc">⭐ ${p.stars} · 🏆 ${p.trophies}</span>
+      <span class="its">${p.items.map(k => `<span title="${esc(ITEMS[k].name)}">${ITEMS[k].icon}</span>`).join('')}</span>
+    </div>`).join('');
+}
+
+function renderActions() {
+  const el = $('actions'), p = meP(), tu = S.turn;
+  let h = '';
+  if (!p) h = '<span class="msg">Você está assistindo. Entra na próxima partida.</span>';
+  else if (S.phase === 'espera') {
+    if (S.host === me) {
+      h = `<button data-a="bot+">+ bot</button><button data-a="bot-">− bot</button>
+        <select data-a="rounds" style="width:auto">${ROUNDS.options.map(n => `<option value="${n}" ${n === S.rounds ? 'selected' : ''}>${n} rodadas</option>`).join('')}</select>
+        <button class="primary" data-a="start" ${S.players.length < MIN_PLAYERS ? 'disabled' : ''}>Começar (${S.players.length}/${MIN_PLAYERS}+)</button>`;
+    } else h = `<span class="msg">Esperando ${esc(nameOf(S.host))} começar a partida…</span>`;
+  } else if (S.phase === 'ordem') {
+    h = S.orderRolls[me] == null ? '<button class="primary" data-a="roll">🎲 Rolar para a ordem (Espaço)</button>' : `<span class="msg">Você tirou <b>${S.orderRolls[me]}</b>. Esperando os outros…</span>`;
+  } else if (S.phase === 'tabuleiro' && tu?.pid === me) {
+    if (tu.step === 'decidir') {
+      if (picking) {
+        h = `<span class="msg">${ITEMS[picking].icon} Em quem?</span>` +
+          S.players.filter(o => o.id !== me).map(o => `<button data-a="target" data-id="${o.id}"><span style="color:${esc(o.color)}">●</span> ${esc(o.name)} · ⭐${o.stars}</button>`).join('') +
+          '<button data-a="cancel">Cancelar</button>';
+      } else {
+        if (!tu.item) h += p.items.map(k => `<button class="item" data-a="item" data-k="${k}" title="${esc(ITEMS[k].desc)}">${ITEMS[k].icon} ${esc(ITEMS[k].name)}<small>${esc(ITEMS[k].desc)}</small></button>`).join('');
+        else h += `<span class="msg">${ITEMS[tu.item].icon} usado.</span>`;
+        h += `<button class="primary" data-a="roll">🎲 Rolar o dado (Espaço)</button><span class="msg">Baú a ${distance(p.pos, S.chest)} casas</span>`;
+      }
+    } else if (tu.step === 'bau') {
+      h = `<span class="msg">Abrir o baú por <b>${STARS.chestCost} ⭐</b>? Você tem ${p.stars}.</span>
+        <button class="gold" data-a="buy">🏆 Abrir</button><button data-a="nobuy">Agora não</button>`;
+    } else h = `<span class="msg">Andando… faltam ${tu.left}</span>`;
+  } else if (S.phase === 'tabuleiro' && tu) {
+    const sp = SPACES[meP().pos];
+    h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
+  } else if (S.phase === 'minigame') h = '<span class="msg"><b>Espaço</b>, <b>↑</b>, clique ou toque para pular!</span>';
+  if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
+}
+
+$('actions').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'SELECT') return;
+  const a = b.dataset.a;
+  if (a === 'bot+') send({ t: 'bot', add: true });
+  if (a === 'bot-') send({ t: 'bot', add: false });
+  if (a === 'start') send({ t: 'start' });
+  if (a === 'roll') send({ t: 'roll' });
+  if (a === 'buy') send({ t: 'buy', yes: true });
+  if (a === 'nobuy') send({ t: 'buy', yes: false });
+  if (a === 'item') { const k = b.dataset.k; if (ITEMS[k].target) { picking = k; renderActions(); } else send({ t: 'item', k }); }
+  if (a === 'target') { send({ t: 'item', k: picking, target: b.dataset.id }); picking = null; }
+  if (a === 'cancel') { picking = null; renderActions(); }
+});
+$('actions').addEventListener('change', e => { if (e.target.dataset.a === 'rounds') send({ t: 'rounds', n: +e.target.value }); });
+
+function renderOverlay() {
+  const el = $('overlay');
+  let h = '';
+  if (S.phase === 'espera') {
+    h = `<div class="card"><h2>Sala ${esc(S.code)}</h2>
+      <p>Jogadores (${S.players.length}/10, mínimo ${MIN_PLAYERS}):</p>
+      <div class="waitlist">${S.players.map(p => `<span style="border:1px solid ${esc(p.color)}">${S.host === p.id ? '👑 ' : ''}${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>`).join('')}</div>
+      ${S.spectators.length ? `<p class="help">Assistindo: ${S.spectators.map(esc).join(', ')}</p>` : ''}
+      <p class="help">Chame os amigos com o botão <b>Convite</b>. O anfitrião (👑) pode completar com bots e escolher quantas rodadas.</p></div>`;
+  } else if (S.phase === 'premios' && S.results) {
+    h = `<div class="card"><h2>🏁 Resultado do minigame</h2><table>${S.results.map(r => `<tr><td>${r.place}º</td><td>${esc(nameOf(r.id))}</td>
+      <td class="n">+${r.prize} ⭐</td><td>${r.item ? ITEMS[r.item].icon + ' ' + esc(ITEMS[r.item].name) : ''}</td></tr>`).join('')}</table>
+      <p class="help">Essa é a ordem da próxima rodada.</p></div>`;
+  } else if (S.phase === 'fim' && S.final) {
+    const medal = ['🥇', '🥈', '🥉'];
+    h = `<div class="card"><h2>👑 ${esc(nameOf(S.final[0].id))} venceu!</h2><table>${S.final.map(r => `<tr><td>${medal[r.place - 1] || r.place + 'º'}</td>
+      <td>${esc(nameOf(r.id))}</td><td class="n">🏆 ${r.trophies}</td><td class="n">⭐ ${r.stars}</td></tr>`).join('')}</table>
+      <p class="help">Voltando para a sala de espera…</p></div>`;
+  }
+  el.innerHTML = h; el.classList.toggle('hidden', !h);
+}
+
+// ---------- entrada ----------
+addEventListener('keydown', e => {
+  if (!S || document.activeElement === $('chatIn')) return;
+  if (e.key === 'Enter') { $('chatIn').focus(); e.preventDefault(); return; }
+  if (e.code === 'Space' || e.key === 'ArrowUp' || e.key === 'w') {
+    if (S.phase === 'minigame') { send({ t: 'jump' }); e.preventDefault(); }
+    else if (e.code === 'Space' && (S.phase === 'ordem' || (S.turn?.pid === me && S.turn.step === 'decidir')) && !e.repeat) { send({ t: 'roll' }); e.preventDefault(); }
+  }
+});
+$('view').addEventListener('pointerdown', () => { if (S?.phase === 'minigame') send({ t: 'jump' }); });
+
+// ---------- laço ----------
+const cv = $('view'), ctx = cv.getContext('2d');
+function resize() { const r = cv.getBoundingClientRect(); cv.width = Math.max(300, r.width * devicePixelRatio); cv.height = Math.max(200, r.height * devicePixelRatio); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+addEventListener('resize', resize);
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (S && !$('game').classList.contains('hidden')) {
+    if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
+    if (S.phase === 'minigame') drawRun(ctx, cv, S, me, snaps, now);
+    else drawBoard(ctx, cv, S, me, now, dt, fx);
+    fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
+    const left = Math.max(0, (deadline - now) / 1000);
+    $('tTimer').textContent = S.phase !== 'espera' && S.phase !== 'minigame' && left > 0 ? `${Math.ceil(left)}s` : '';
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const qs = new URLSearchParams(location.search);
+const autoCode = qs.get('sala') || '';
+let auto = !!autoCode || qs.get('auto') === '1';
+if (autoCode) $('jCode').value = autoCode;
+connect();

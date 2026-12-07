@@ -1,3 +1,62 @@
-# caos
+# Tabuleiro do caos — estrelas, baús e traição entre amigos
 
-Tabuleiro do caos: jogo de tabuleiro multiplayer no navegador.
+Jogo de tabuleiro multiplayer no navegador, de **3 a 10 jogadores** (complete com bots). Original,
+inspirado nos party games de tabuleiro: anda no tabuleiro, junta estrelas, abre baús para ganhar troféus
+e disputa um minigame no fim de cada rodada.
+
+## Rodar
+
+```bash
+npm install
+npm start            # http://localhost:8080
+```
+Abra em duas abas (ou em dois computadores na mesma rede). Para testar sozinho: **Criar sala**, e na
+sala de espera **+ bot** até ter 3 ou mais, depois **Começar**. O link `/?sala=CODIGO` entra direto.
+
+Variáveis: `PORT` (8080), `MAX_ROOMS` (40), `MAX_CLIENTS` (400), `MAX_PER_IP` (10), `TRUST_PROXY`,
+`ALLOWED_ORIGIN`, `CAOS_VERSION` (vai no `/api/health`). Para testes: `TEMPO` (multiplica todas as esperas,
+`0.05` = 20× mais rápido) e `MG_SEC` (corta o minigame).
+
+Testes: `npm run check` (sintaxe) e `npm test` (regras puras e o servidor de verdade jogando uma partida
+inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` tira prints com um Chromium.
+
+## Regras
+
+- Cada um começa com **35 ⭐**. Abrir o **baú** custa **40 ⭐** e dá **1 🏆 troféu**. Depois de aberto, o
+  baú foge para outra casa longe dali.
+- **Ordem**: na primeira rodada todo mundo rola o dado (do maior para o menor, empate na sorte). Nas
+  seguintes, a ordem é a classificação do minigame anterior.
+- **Seu turno**: use **1 item** (opcional) e role o **dado de 0 a 9**. A **luz dourada** mostra o caminho
+  até o baú. Passou pelo baú com 40 ⭐? Escolha se abre. O tempo de decidir é limitado; se acabar, o dado
+  rola sozinho (e o baú é aberto, se der).
+- **Casas**: azul +3 ⭐ · vermelha −3 ⭐ · item (ganha um, até 3 na mochila) · sorte (achou estrelas,
+  perdeu estrelas, festa para todos, troca de lugar com alguém, o baú foge, presente).
+- **Itens**: 🎲 Dado duplo (dois dados somados) · 🍄 Turbo (+4 no dado) · 🧤 Luva do ladrão (rouba até
+  6 ⭐ de alguém) · 🪞 Espelho (troca de lugar com alguém).
+- **Minigame** no fim de cada rodada. Prêmio por colocação: 10, 7, 5, 4, 3, 2, 1, 1 ⭐; o 1º ainda ganha
+  um item. Empate divide a colocação.
+- **Fim**: depois das rodadas escolhidas (3, 5, 10 ou 15), vence quem tiver mais troféus; empate vai
+  para quem tiver mais estrelas.
+- Quem sai no meio da partida é substituído por um bot até o fim. Quem chega no meio assiste e entra na
+  próxima partida.
+
+## Minigames
+
+- **Corredor**: cada um na sua raia, os mesmos obstáculos para todos, cada vez mais rápido. Pule com
+  Espaço, ↑, clique ou toque. O último de pé vence (até 75 s; quem ainda estiver vivo empata em 1º).
+
+## Arquitetura
+
+- `shared/constants.js` regras (estrelas, baú, dado, itens, prêmios, tempos)
+- `shared/board.js` o tabuleiro (40 casas num laço), caminho até o baú e sorteio do baú
+- `shared/corredor.js` a simulação do minigame Corredor (determinística pela semente)
+- `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
+- `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)
+- `client/main.js` rede, lobby, painéis e entrada; `client/draw.js` desenho do tabuleiro e do minigame
+
+## Próximos passos
+
+- Minigames: pega-pega com bomba, corrida de karts vista de cima, e mais.
+- Tabuleiro com bifurcações (escolher o caminho), mais de um mapa, perigos e NPCs entre as rodadas.
+- Previsão local do pulo no minigame (hoje o pulo espera o servidor), controles de celular melhores, sons.
+- Deploy na VPS no molde do assassino (`docs-tec/deploy.md`).

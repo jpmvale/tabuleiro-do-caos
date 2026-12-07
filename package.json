@@ -1,0 +1,16 @@
+{
+  "name": "caos",
+  "version": "0.1.0",
+  "description": "Jogo de tabuleiro multiplayer no navegador: estrelas, baús, troféus e minigames entre rodadas",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node tools/regras.js && node tools/smoke.js",
+    "check": "for f in server/*.js shared/*.js client/*.js tools/*.js; do node --check \"$f\" || exit 1; done"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

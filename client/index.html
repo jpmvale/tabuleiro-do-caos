@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tabuleiro do caos</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%222%22 y=%225%22 width=%2212%22 height=%229%22 rx=%221%22 fill=%22%23c8861e%22/%3E%3Crect x=%222%22 y=%223%22 width=%2212%22 height=%224%22 rx=%221%22 fill=%22%23ffd23f%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/client/style.css">
+</head>
+<body>
+
+<!-- LOBBY -->
+<div id="lobby" class="screen">
+  <div class="panel">
+    <h1>TABULEIRO <b>DO CAOS</b><span>estrelas, baús, troféus e muita traição entre amigos</span></h1>
+    <div class="row"><label>Seu nome <input id="name" maxlength="16" placeholder="Jogador"></label></div>
+    <div class="big">
+      <button id="playPub" class="primary"><b>Jogar</b><small>Sala pública</small></button>
+      <button id="playNew"><b>Criar sala</b><small>Privada, com link de convite</small></button>
+    </div>
+    <div class="row"><label>Rodadas da sala nova <select id="roundSel"></select></label></div>
+    <div class="row joincode"><input id="jCode" maxlength="8" placeholder="Código da sala"><button id="jGo">Entrar com código</button></div>
+    <h2>Salas abertas</h2>
+    <div id="roomList" class="rooms"><em>Conectando…</em></div>
+    <details>
+      <summary>Como se joga</summary>
+      <ul class="rules">
+        <li>De <b>3 a 10</b> jogadores (complete com bots). Todo mundo começa com <b>35 ⭐</b>.</li>
+        <li>Na sua vez, use <b>um item</b> se quiser e role o <b>dado de 0 a 9</b>. A <b class="gold">luz dourada</b> mostra o caminho até o baú.</li>
+        <li>Passou pelo <b>baú</b> com <b>40 ⭐</b>? Abra e ganhe um <b>🏆 troféu</b>. O baú então foge para outra casa.</li>
+        <li>Casas: <b class="c-azul">azul</b> +3 ⭐ · <b class="c-verm">vermelha</b> −3 ⭐ · <b class="c-item">item</b> ganha um item · <b class="c-sorte">sorte</b> qualquer coisa pode acontecer.</li>
+        <li>No fim de cada rodada tem <b>minigame</b>: ele dá estrelas, itens e define a ordem da próxima rodada.</li>
+        <li>Vence quem tiver mais troféus no fim. Empate: quem tiver mais estrelas.</li>
+      </ul>
+    </details>
+    <p id="status" class="status"></p>
+  </div>
+</div>
+
+<!-- JOGO -->
+<div id="game" class="hidden">
+  <div id="stage">
+    <div id="topbar"><span id="tRound"></span><span id="tPhase"></span><span id="tTimer"></span></div>
+    <canvas id="view"></canvas>
+    <div id="overlay" class="hidden"></div>
+    <div id="actions"></div>
+  </div>
+  <aside id="side">
+    <div id="roomHead"><span id="roomCode"></span><button id="copyInv" title="Copiar link de convite">Convite</button><button id="quit" class="danger">Sair</button></div>
+    <div id="plist"></div>
+    <div id="log"></div>
+    <input id="chatIn" maxlength="160" placeholder="Conversar (Enter envia)">
+  </aside>
+</div>
+
+<script type="module" src="/client/main.js"></script>
+</body>
+</html>

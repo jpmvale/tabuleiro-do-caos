@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+**/node_modules
+data
+tools
+*.md
+*.log
+.env
+.DS_Store

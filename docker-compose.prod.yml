@@ -1,0 +1,42 @@
+# Produção na VPS, no arranjo do tiro e do assassino (compose autônomo, sem base).
+#
+# - `caos-api` serve a página, os módulos e o WebSocket das salas no mesmo
+#   processo, na rede `edge` para o Caddy compartilhado alcançar. Não publica porta no host.
+# - Nenhum estado durável: as salas e partidas vivem na memória (somem a cada deploy), por isso
+#   não há volume nem backup.
+
+services:
+  api:
+    image: ghcr.io/jpmvale/tabuleiro-do-caos:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: caos-api
+    restart: unless-stopped
+    environment:
+      CAOS_VERSION: ${IMAGE_TAG:-dev}
+      ALLOWED_ORIGIN: https://caos.imp-software.cloud
+      TRUST_PROXY: "1"
+      PORT: "3000"
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    stop_signal: SIGTERM
+    stop_grace_period: 15s
+    # Bots e minigames de cada sala rodam aqui; o teto protege a máquina compartilhada.
+    mem_limit: 256m
+
+networks:
+  edge:
+    external: true
