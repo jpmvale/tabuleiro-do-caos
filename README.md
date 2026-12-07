@@ -46,6 +46,9 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
   a bomba (quem acabou de passar não recebe de volta na hora). Quando o pavio acaba, quem estiver com ela
   explode e sai, e uma bomba nova vai para alguém ao acaso. O último de pé vence. Ande com WASD, setas ou
   segurando o mouse/dedo na direção. O pavio se ajusta ao número de jogadores para a partida ficar perto de 80 s.
+- **Racha de carrinhos**: corrida vista de cima numa pista fechada, 4 voltas. ↑ acelera, ↓ freia, ← → vira
+  (ou segure o mouse/dedo para onde quer ir). Fora do asfalto o carrinho atola na grama. A corrida acaba
+  12 s depois do primeiro chegar; quem não chegou fica pela distância percorrida.
 - **Corredor**: cada um na sua raia, os mesmos obstáculos para todos, cada vez mais rápido. Pule com
   Espaço, ↑, clique ou toque. O último de pé vence (até 75 s; quem ainda estiver vivo empata em 1º).
 
@@ -54,14 +57,14 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 - `shared/constants.js` regras (estrelas, baú, dado, itens, prêmios, tempos)
 - `shared/board.js` o tabuleiro (40 casas num laço), caminho até o baú e sorteio do baú
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
-- `shared/corredor.js` + `shared/corredor-bot.js` Corredor; `shared/bomba.js` Bomba-relógio (determinísticos pela semente)
+- `shared/corredor.js` + `shared/corredor-bot.js` Corredor; `shared/bomba.js` Bomba-relógio; `shared/kart.js` Racha de carrinhos (determinísticos pela semente)
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)
 - `client/main.js` rede, lobby, painéis e entrada; `client/draw.js` desenho do tabuleiro e do minigame
 
 ## Próximos passos
 
-- Minigames: corrida de karts vista de cima, e mais.
+- Mais minigames (a ideia é chegar a uns 6 a 8 para variar bastante).
 - Tabuleiro com bifurcações (escolher o caminho), mais de um mapa, perigos e NPCs entre as rodadas.
 - Previsão local do pulo no minigame (hoje o pulo espera o servidor), controles de celular melhores, sons.
 - Deploy na VPS no molde do assassino (`docs-tec/deploy.md`).

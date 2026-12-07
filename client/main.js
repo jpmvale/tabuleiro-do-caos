@@ -1,7 +1,7 @@
 // Cliente: rede, lobby, painéis e o laço de desenho.
 import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
 import { SPACES, SPACE, distance } from '/shared/board.js';
-import { drawBoard, drawRun, drawBomb, bombScreenToWorld } from './draw.js';
+import { drawBoard, drawRun, drawBomb, bombScreenToWorld, drawKart, kartScreenToWorld } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -156,6 +156,7 @@ function renderActions() {
     h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
   } else if (S.phase === 'minigame') h = mgId === 'bomba'
     ? '<span class="msg"><b>WASD</b> ou <b>setas</b> para andar (ou segure o mouse/dedo). Encoste em alguém para passar a 💣!</span>'
+    : mgId === 'kart' ? '<span class="msg"><b>↑</b> acelera, <b>↓</b> freia, <b>← →</b> vira (ou segure o mouse/dedo para onde quer ir). 4 voltas!</span>'
     : '<span class="msg"><b>Espaço</b>, <b>↑</b>, clique ou toque para pular!</span>';
   if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
 }
@@ -201,9 +202,23 @@ function renderOverlay() {
 const keys = new Set();
 let lastMv = '', pointer = null;
 const MOVE_KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+// Racha de carrinhos: virar/acelerar pelas teclas, ou um ponto-alvo pelo mouse/dedo
+function sendDrive() {
+  let s = 0, a = 0;
+  if (keys.has('ArrowLeft') || keys.has('KeyA')) s -= 1;
+  if (keys.has('ArrowRight') || keys.has('KeyD')) s += 1;
+  if (keys.has('ArrowUp') || keys.has('KeyW')) a += 1;
+  if (keys.has('ArrowDown') || keys.has('KeyS')) a -= 1;
+  let msg = { t: 'mi', k: 'drv', s, a };
+  if (!s && !a && pointer) { const w = kartScreenToWorld(pointer[0], pointer[1]); if (w) msg = { t: 'mi', k: 'drv', tx: Math.round(w[0]), ty: Math.round(w[1]) }; }
+  const key = JSON.stringify(msg);
+  if (key !== lastMv) { lastMv = key; send(msg); }
+}
 // Bomba-relógio: manda a direção só quando ela muda
 function sendMove() {
-  if (S?.phase !== 'minigame' || mgId !== 'bomba') return;
+  if (S?.phase !== 'minigame') return;
+  if (mgId === 'kart') return sendDrive();
+  if (mgId !== 'bomba') return;
   let x = 0, y = 0;
   for (const k of keys) { const d = MOVE_KEYS[k]; if (d) { x += d[0]; y += d[1]; } }
   if (!x && !y && pointer) {
@@ -218,7 +233,7 @@ setInterval(() => { if (pointer) sendMove(); }, 80);
 addEventListener('keydown', e => {
   if (!S || document.activeElement === $('chatIn')) return;
   if (e.key === 'Enter') { $('chatIn').focus(); e.preventDefault(); return; }
-  if (S.phase === 'minigame' && mgId === 'bomba') {
+  if (S.phase === 'minigame' && (mgId === 'bomba' || mgId === 'kart')) {
     if (MOVE_KEYS[e.code]) { keys.add(e.code); sendMove(); e.preventDefault(); }
     return;
   }
@@ -232,7 +247,7 @@ addEventListener('blur', () => { keys.clear(); pointer = null; sendMove(); });
 const toCanvas = e => { const r = $('view').getBoundingClientRect(); return [(e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio]; };
 $('view').addEventListener('pointerdown', e => {
   if (S?.phase !== 'minigame') return;
-  if (mgId === 'bomba') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
+  if (mgId === 'bomba' || mgId === 'kart') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
   else send({ t: 'mi', k: 'jump' });
 });
 $('view').addEventListener('pointermove', e => { if (pointer) pointer = toCanvas(e); });
@@ -250,7 +265,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
-    if (S.phase === 'minigame') (mgId === 'bomba' ? drawBomb : drawRun)(ctx, cv, S, me, snaps, now);
+    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
     else drawBoard(ctx, cv, S, me, now, dt, fx);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);

@@ -3,6 +3,7 @@ import { SPACES, SPACE, BOARD_W, BOARD_H, pathTo } from '/shared/board.js';
 import { STARS } from '/shared/constants.js';
 import { RUN } from '/shared/corredor.js';
 import { BOMB } from '/shared/bomba.js';
+import { KART, TRACK } from '/shared/kart.js';
 
 const ICON = { item: '🎁', sorte: '?', inicio: '★' };
 
@@ -232,5 +233,66 @@ export function drawBomb(ctx, cv, S, me, snaps, now) {
     ctx.fillStyle = k < 0.3 ? '#ff4a4a' : '#ffb12a'; ctx.fillRect(bx, by, w * k, 14);
     ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui';
     ctx.fillText(`💣 com ${byId.get(b.h)?.name || '?'}${b.h === me ? ' — PASSA PARA ALGUÉM!' : ''}`, cv.width / 2, by + 30);
+  }
+}
+
+// ---------- minigame Racha de carrinhos ----------
+let kartView = null;
+export function kartScreenToWorld(px, py) { if (!kartView) return null; return [(px - kartView.ox) / kartView.s, (py - kartView.oy) / kartView.s]; }
+
+export function drawKart(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#1d3a22'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const rt = now - 100;
+  let a = snaps[0], b = snaps[0];
+  for (let i = 0; i < snaps.length; i++) { if (snaps[i].at <= rt) a = snaps[i]; if (snaps[i].at >= rt) { b = snaps[i]; break; } b = snaps[i]; }
+  const f = b.at > a.at ? Math.min(1, Math.max(0, (rt - a.at) / (b.at - a.at))) : 1;
+  const posA = new Map(a.p.map(p => [p[0], p]));
+  const { s, ox, oy } = fit(cv, KART.w, KART.h, 20);
+  kartView = { s, ox, oy };
+  const X = x => ox + x * s, Y = y => oy + y * s;
+  // grama e pista
+  ctx.fillStyle = '#2f6b34'; ctx.fillRect(X(0), Y(0), KART.w * s, KART.h * s);
+  const path = () => { ctx.beginPath(); TRACK.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.closePath(); };
+  ctx.lineJoin = 'round';
+  path(); ctx.strokeStyle = '#e8e8e8'; ctx.lineWidth = (KART.width + 10) * s; ctx.stroke();
+  path(); ctx.strokeStyle = '#4a4a52'; ctx.lineWidth = KART.width * s; ctx.stroke();
+  path(); ctx.setLineDash([14 * s, 14 * s]); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2 * s; ctx.stroke(); ctx.setLineDash([]);
+  // linha de chegada quadriculada
+  const [x0, y0] = TRACK[0], [x1, y1] = TRACK[1], hd = Math.atan2(y1 - y0, x1 - x0);
+  ctx.save(); ctx.translate(X(x0), Y(y0)); ctx.rotate(hd);
+  const half = KART.width / 2, sq = 8;
+  for (let i = 0; i < KART.width / sq; i++) for (let j = 0; j < 2; j++) {
+    ctx.fillStyle = (i + j) % 2 ? '#fff' : '#111'; ctx.fillRect(j * sq * s - sq * s, (-half + i * sq) * s, sq * s, sq * s);
+  }
+  ctx.restore();
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let mine = null;
+  const order = b.p.slice().sort((p, q) => (q[5] ? 1e9 - q[5] : q[6]) - (p[5] ? 1e9 - p[5] : p[6]));
+  for (const pp of b.p) {
+    const [id, x1b, y1b, h1, lap, done] = pp;
+    const pa = posA.get(id) || pp;
+    let dh = h1 - pa[3]; if (dh > Math.PI) dh -= Math.PI * 2; if (dh < -Math.PI) dh += Math.PI * 2;
+    const x = pa[1] + (x1b - pa[1]) * f, y = pa[2] + (y1b - pa[2]) * f, h = pa[3] + dh * f;
+    const pl = byId.get(id) || { name: '?', color: '#888' };
+    if (id === me) mine = { lap, done, pos: order.findIndex(q => q[0] === id) + 1 };
+    ctx.save(); ctx.translate(X(x), Y(y)); ctx.rotate(h);
+    ctx.fillStyle = '#111'; ctx.fillRect(-11 * s, -10 * s, 7 * s, 4 * s); ctx.fillRect(-11 * s, 6 * s, 7 * s, 4 * s); ctx.fillRect(5 * s, -10 * s, 7 * s, 4 * s); ctx.fillRect(5 * s, 6 * s, 7 * s, 4 * s);
+    ctx.fillStyle = pl.color; roundRect(ctx, -14 * s, -7 * s, 28 * s, 14 * s, 4 * s); ctx.fill();
+    ctx.lineWidth = (id === me ? 2.5 : 1) * s; ctx.strokeStyle = id === me ? '#fff' : '#000'; ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(2 * s, -5 * s, 6 * s, 10 * s);
+    ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(11 * s)}px system-ui`;
+    ctx.fillText((done ? `${done}º ` : '') + pl.name + (id === me ? ' (você)' : ''), X(x), Y(y) - 18 * s);
+  }
+  if (b.tt < 0) {
+    ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 80px system-ui';
+    ctx.fillText(String(Math.ceil(-b.tt)), cv.width / 2, cv.height / 2);
+  } else if (mine) {
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; roundRect(ctx, 14, 60, 190, 52, 10); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = 'bold 18px system-ui';
+    ctx.fillText(mine.done ? `Chegou em ${mine.done}º!` : `Volta ${Math.min(KART.laps, mine.lap + 1)}/${KART.laps}`, 26, 78);
+    ctx.font = '14px system-ui'; ctx.fillText(`Posição ${mine.pos}º de ${b.p.length} · ${b.tt.toFixed(0)} s`, 26, 99);
   }
 }

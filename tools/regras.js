@@ -84,5 +84,33 @@ import('../shared/bomba.js').then(({ createBomb, stepBomb, bombInput, bombRankin
     console.log(`bomba com ${n}: dura em média ${(sum / 15).toFixed(1)} s`);
     assert.ok(sum / 15 <= 95, 'bomba dentro do alvo');
   }
+  return import('../shared/kart.js');
+}).then(({ createKart, stepKart, kartInput, kartRanking, kartBot, TRACK, KART }) => {
+  // pista sem cruzamentos e com trechos bem separados
+  const n = TRACK.length;
+  let gap = Infinity;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const k = Math.min(Math.abs(i - j), n - Math.abs(i - j)); if (k > 30) gap = Math.min(gap, Math.hypot(TRACK[i][0] - TRACK[j][0], TRACK[i][1] - TRACK[j][1])); }
+  assert.ok(gap > KART.width * 1.3, `trechos da pista separados (${gap.toFixed(0)})`);
+  for (const n of [3, 10]) {
+    let sum = 0;
+    for (let k = 0; k < 8; k++) {
+      const ids = Array.from({ length: n }, (_, i) => String(i));
+      const run = createKart(ids, k * 5 + n);
+      const mems = new Map(ids.map(id => [id, { skill: 1 }]));
+      while (!run.over) { for (const id of ids) { const m = kartBot(run, id, mems.get(id)); if (m) kartInput(run, id, m); } stepKart(run, 1 / 30); }
+      assert.ok(run.finished >= 1, 'alguém completa as voltas');
+      const r = kartRanking(run);
+      assert.equal(r[0].place, 1);
+      assert.equal(run.players.get(r[0].id).place, 1, 'o 1º é quem chegou primeiro');
+      sum += run.t;
+    }
+    console.log(`racha com ${n}: dura em média ${(sum / 8).toFixed(1)} s`);
+    assert.ok(sum / 8 >= 25 && sum / 8 <= 90, 'racha dentro do alvo');
+  }
+  // parado não anda e dar ré na largada não conta volta
+  const run = createKart(['a'], 1);
+  kartInput(run, 'a', { s: 0, a: -1 });
+  for (let i = 0; i < 300; i++) stepKart(run, 1 / 30);
+  assert.ok(run.players.get('a').lap <= -1, 'ré não conta volta');
   console.log('regras ok');
 });

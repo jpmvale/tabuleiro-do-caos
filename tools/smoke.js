@@ -118,7 +118,7 @@ assert.ok(back.players.every(p => p.stars === STARS.start && p.trophies === 0));
 
 console.log(`fases: ${[...seen.phases].join(' → ')} · dados: ${seen.dice} · minigames: ${seen.minigames} · itens da Ana: ${seen.items} · troféus: ${trophies} · minigames: ${[...seen.mgIds].join(', ')}`);
 assert.equal(seen.minigames, 3);
-assert.deepEqual([...seen.mgIds].sort(), ['bomba', 'corredor'], 'os dois minigames se revezam');
+assert.ok(seen.mgIds.size >= 2, 'os minigames se revezam');
 a.ws.close(); c.ws.close(); srv.kill();
 console.log('smoke ok');
 process.exit(0);

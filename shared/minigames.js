@@ -4,6 +4,7 @@
 import { RUN, createRun, stepRun, jump, ranking } from './corredor.js';
 import { BOMB, createBomb, stepBomb, bombInput, bombRanking, bombBot } from './bomba.js';
 import { botRun } from './corredor-bot.js';
+import { KART, createKart, stepKart, kartInput, kartRanking, kartBot } from './kart.js';
 
 const r = v => Math.round(v);
 
@@ -33,6 +34,18 @@ export const MINIGAMES = {
       b: run.booms.slice(-5).map(b => [r(b.x), r(b.y), Math.round(b.t * 10) / 10]),
     }),
     bot: (run, id, mem) => { const [x, y] = bombBot(run, id, mem); return { k: 'mv', x, y }; },
+  },
+  kart: {
+    info: KART,
+    create: (ids, seed, opts) => createKart(ids, seed, opts),
+    step: stepKart,
+    input: (run, id, m) => { if (m.k === 'drv') kartInput(run, id, m); },
+    ranking: kartRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100,
+      p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), Math.round(p.hd * 100) / 100, Math.max(0, p.lap), p.done ? p.place : 0, p.prog]),
+    }),
+    bot: kartBot,
   },
 };
 export const MINIGAME_IDS = Object.keys(MINIGAMES);
