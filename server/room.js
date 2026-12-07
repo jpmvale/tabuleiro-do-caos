@@ -2,7 +2,7 @@
 // estrelas, baú, itens e o minigame. O cliente só pede ("rolar", "usar item", "pular") e desenha.
 import { MIN_PLAYERS, MAX_PLAYERS, MAX_BOTS, STARS, ROUNDS, MAX_ITEMS, TIMES, ITEMS, ITEM_IDS,
   LUVA_STEAL, TURBO_BONUS, MG_PRIZES, COLORS, BOT_NAMES, roll } from '../shared/constants.js';
-import { SPACES, NEXT, pickChest, distance } from '../shared/board.js';
+import { getBoard, BOARDS } from '../shared/board.js';
 import { MINIGAMES, MINIGAME_IDS } from '../shared/minigames.js';
 import { botItem, botBuys } from './bot.js';
 
@@ -21,6 +21,7 @@ export class Room {
     this.T = { ...TIMES, ...(opts.times || {}) };
     this.mgMaxSec = opts.mgMaxSec;
     this.rounds = ROUNDS.options.includes(+opts.rounds) ? +opts.rounds : ROUNDS.default;
+    this.board = getBoard(opts.board);
     this.players = new Map();     // id -> jogador (pessoas e bots), na ordem em que entraram
     this.spectators = new Set();  // clientes que chegaram com a partida andando
     this.hostId = null;
@@ -32,9 +33,9 @@ export class Room {
 
   resetGame() {
     this.round = 0; this.order = []; this.turnIdx = 0; this.turn = null;
-    this.chest = pickChest(); this.wait = 0; this.botT = 0;
+    this.chest = this.board.pickChest(); this.wait = 0; this.botT = 0;
     this.orderRolls = new Map(); this.results = null; this.final = null; this.run = null;
-    for (const p of this.players.values()) Object.assign(p, { pos: 0, stars: STARS.start, trophies: 0, items: [] });
+    for (const p of this.players.values()) Object.assign(p, { pos: this.board.START, stars: STARS.start, trophies: 0, items: [] });
   }
 
   get humans() { return [...this.players.values()].filter(p => p.client); }
@@ -116,6 +117,9 @@ export class Room {
     this.log('Todo mundo rola o dado: quem tirar mais começa.');
     this.dirty = true;
   }
+  setBoard(p, id) {
+    if (this.phase === 'espera' && p.id === this.hostId && BOARDS[id]) { this.board = BOARDS[id]; this.resetGame(); this.dirty = true; }
+  }
   setRounds(p, n) {
     if (this.phase === 'espera' && p.id === this.hostId && ROUNDS.options.includes(+n)) { this.rounds = +n; this.dirty = true; }
   }
@@ -153,7 +157,7 @@ export class Room {
     if (yes && p.stars >= STARS.chestCost) {
       p.stars -= STARS.chestCost; p.trophies++;
       this.log(`🏆 ${p.name} abriu o baú e ganhou um troféu! (${p.trophies} no total)`, 'good');
-      this.chest = pickChest(Math.random, this.chest);
+      this.chest = this.board.pickChest(Math.random, this.chest);
       this.broadcast({ t: 'fx', k: 'trofeu', id: p.id });
     } else this.log(`${p.name} passou pelo baú e não abriu.`);
     tu.step = 'andando'; this.wait = this.T.step;
@@ -227,7 +231,7 @@ export class Room {
   walkStep() {
     const tu = this.turn, p = this.players.get(tu.pid);
     if (tu.left <= 0) return this.land(p);
-    const opts = NEXT[p.pos];
+    const opts = this.board.NEXT[p.pos];
     if (opts.length > 1 && tu.path == null) {
       // bifurcação: quem joga escolhe (bots e tempo esgotado decidem sozinhos)
       tu.step = 'caminho'; tu.options = opts; this.wait = this.T.chest; this.botT = this.T.botThink;
@@ -244,7 +248,7 @@ export class Room {
     }
   }
   land(p) {
-    const s = SPACES[p.pos];
+    const s = this.board.SPACES[p.pos];
     if (s.type === 'azul' || s.type === 'inicio') { p.stars += STARS.blue; this.log(`${p.name} caiu numa casa azul: +${STARS.blue} ⭐.`); }
     if (s.type === 'vermelho') { const n = Math.min(STARS.red, p.stars); p.stars -= n; this.log(`${p.name} caiu numa casa vermelha: −${n} ⭐.`, 'bad'); }
     if (s.type === 'item') {
@@ -263,7 +267,7 @@ export class Room {
       () => { const n = Math.min(5, p.stars); p.stars -= n; this.log(`💸 Azar! ${p.name} deixou cair ${n} ⭐.`, 'bad'); },
       () => { for (const o of this.players.values()) o.stars += 3; this.log(`🎉 Festa! Todo mundo ganha 3 ⭐ por causa de ${p.name}.`, 'good'); },
       () => { const o = pick(others); [p.pos, o.pos] = [o.pos, p.pos]; this.log(`🌀 Caos! ${p.name} trocou de lugar com ${o.name}.`, 'bad'); },
-      () => { this.chest = pickChest(Math.random, this.chest); this.log('📦 O baú fugiu para outra casa!', 'info'); },
+      () => { this.chest = this.board.pickChest(Math.random, this.chest); this.log('📦 O baú fugiu para outra casa!', 'info'); },
       () => { if (p.items.length < MAX_ITEMS) { const k = pick(ITEM_IDS); p.items.push(k); this.log(`🎁 ${p.name} ganhou ${ITEMS[k].icon} ${ITEMS[k].name} de presente.`, 'good'); } else { p.stars += 4; this.log(`🎁 ${p.name} ganhou 4 ⭐ de presente.`, 'good'); } },
     ];
     pick(evs)();
@@ -380,7 +384,7 @@ export class Room {
     } else if (tu.step === 'caminho') {
       if (p.bot && this.botT <= 0) {
         // vai pelo caminho mais curto até o baú; às vezes erra o caminho
-        const best = tu.options.slice().sort((a, b) => distance(a, this.chest) - distance(b, this.chest))[0];
+        const best = tu.options.slice().sort((a, b) => this.board.distance(a, this.chest) - this.board.distance(b, this.chest))[0];
         return this.choosePath(p, Math.random() < 0.15 ? pick(tu.options) : best);
       }
       if (this.wait <= 0) this.choosePath(p, tu.options[0]); // tempo esgotado: segue a trilha
@@ -397,7 +401,7 @@ export class Room {
   // ---------- envio ----------
   stateMsg() {
     return {
-      t: 'state', code: this.code, phase: this.phase, host: this.hostId, rounds: this.rounds, round: this.round,
+      t: 'state', code: this.code, board: this.board.id, phase: this.phase, host: this.hostId, rounds: this.rounds, round: this.round,
       order: this.order, turn: this.turn && { pid: this.turn.pid, step: this.turn.step, options: this.turn.options || null, item: this.turn.item, dice: this.turn.dice, total: this.turn.total, left: this.turn.left },
       chest: this.chest, wait: Math.max(0, Math.round(this.wait * 10) / 10),
       orderRolls: Object.fromEntries(this.orderRolls), results: this.phase === 'premios' ? this.results : null, final: this.final,

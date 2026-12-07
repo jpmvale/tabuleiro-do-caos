@@ -1,5 +1,6 @@
 // Desenho em canvas 2D: o tabuleiro e o minigame Corredor. Nada de rede aqui.
-import { SPACES, SPACE, BOARD_W, BOARD_H, NEXT, EDGES, pathTo } from '/shared/board.js';
+import { SPACE, getBoard, stoneShape } from '/shared/board.js';
+let BOARD_W = 2400, BOARD_H = 1600;
 import { STARS } from '/shared/constants.js';
 import { RUN } from '/shared/corredor.js';
 import { BOMB } from '/shared/bomba.js';
@@ -45,6 +46,8 @@ export const camera = {
 function toWorld(sx, sy) { const cv = cam.cv; return [cam.x + (sx - cv.width / 2) / cam.s, cam.y + (sy - (TOP + (cv.height - TOP - BOTTOM) / 2)) / cam.s]; }
 
 export function drawBoard(ctx, cv, S, me, now, dt, fx, choice) {
+  const B = getBoard(S.board), { SPACES, NEXT, EDGES, pathTo } = B;
+  if (B.W !== BOARD_W || B.H !== BOARD_H) { BOARD_W = B.W; BOARD_H = B.H; cam.s = 0; tokens.clear(); }
   cam.cv = cv;
   // alvo da câmera
   const focusId = S.turn?.pid || me;
@@ -66,13 +69,28 @@ export function drawBoard(ctx, cv, S, me, now, dt, fx, choice) {
 
   ctx.fillStyle = '#120f1c'; ctx.fillRect(0, 0, cv.width, cv.height);
   // chão do tabuleiro
-  const g = ctx.createRadialGradient(X(BOARD_W / 2), Y(BOARD_H / 2), 50 * s, X(BOARD_W / 2), Y(BOARD_H / 2), BOARD_W * 0.7 * s);
-  g.addColorStop(0, '#30245a'); g.addColorStop(1, '#17122a');
-  ctx.fillStyle = g; roundRect(ctx, X(0), Y(0), BOARD_W * s, BOARD_H * s, 40 * s); ctx.fill();
+  const poly = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.closePath(); };
+  if (B.theme === 'pantano') {
+    ctx.fillStyle = '#0d1a17'; ctx.fillRect(0, 0, cv.width, cv.height);
+    for (const d of B.deco) {
+      poly(d.pts);
+      if (d.k === 'terra') { const g = ctx.createRadialGradient(X(B.W / 2), Y(B.H / 2), 50 * s, X(B.W / 2), Y(B.H / 2), B.W * 0.6 * s); g.addColorStop(0, '#3a4a2a'); g.addColorStop(1, '#25301d'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 6 * s; ctx.strokeStyle = '#1a2414'; ctx.stroke(); }
+      if (d.k === 'lago') { ctx.fillStyle = '#1f4a4a'; ctx.fill(); ctx.lineWidth = 5 * s; ctx.strokeStyle = '#2f6a5e'; ctx.stroke(); }
+      if (d.k === 'junco') {
+        ctx.strokeStyle = '#6b8a3a'; ctx.lineWidth = 2 * s;
+        for (const [x, y] of d.pts) { ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x + 4), Y(y - 22)); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x - 6), Y(y - 16)); ctx.stroke(); }
+      }
+    }
+  } else {
+    const g = ctx.createRadialGradient(X(BOARD_W / 2), Y(BOARD_H / 2), 50 * s, X(BOARD_W / 2), Y(BOARD_H / 2), BOARD_W * 0.7 * s);
+    g.addColorStop(0, '#30245a'); g.addColorStop(1, '#17122a');
+    ctx.fillStyle = g; roundRect(ctx, X(0), Y(0), BOARD_W * s, BOARD_H * s, 40 * s); ctx.fill();
+  }
+  const trail = B.theme === 'pantano' ? '#5a4630' : '#3b2f5c';
 
   // trilhas (com setinhas no sentido)
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#3b2f5c'; ctx.lineWidth = 24 * s;
+  ctx.strokeStyle = trail; ctx.lineWidth = 24 * s;
   ctx.beginPath();
   for (const [a, b] of EDGES) { ctx.moveTo(X(SPACES[a].x), Y(SPACES[a].y)); ctx.lineTo(X(SPACES[b].x), Y(SPACES[b].y)); }
   ctx.stroke();
@@ -102,7 +120,9 @@ export function drawBoard(ctx, cv, S, me, now, dt, fx, choice) {
   for (const p of SPACES) {
     if (X(p.x) < -40 || X(p.x) > cv.width + 40 || Y(p.y) < -40 || Y(p.y) > cv.height + 40) continue;
     const cross = NEXT[p.i].length > 1;
-    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), cross ? r * 1.2 : r, 0, Math.PI * 2);
+    const rr = cross ? r * 1.2 : r;
+    if (B.theme === 'pantano') { ctx.beginPath(); stoneShape(p.i).forEach(([a, b], k) => (k ? ctx.lineTo(X(p.x) + a * rr, Y(p.y) + b * rr) : ctx.moveTo(X(p.x) + a * rr, Y(p.y) + b * rr))); ctx.closePath(); }
+    else { ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), rr, 0, Math.PI * 2); }
     ctx.fillStyle = SPACE[p.type].color; ctx.fill();
     ctx.lineWidth = (cross ? 4 : 2.5) * s; ctx.strokeStyle = cross ? '#ffe9a8' : 'rgba(0,0,0,.45)'; ctx.stroke();
     if (ICON[p.type]) { ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(14 * s)}px system-ui`; ctx.fillText(ICON[p.type], X(p.x), Y(p.y) + 1); }

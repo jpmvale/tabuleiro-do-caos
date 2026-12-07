@@ -16,6 +16,7 @@ await page.goto(`http://localhost:${PORT}/`);
 await page.fill('#name', 'Fotógrafo');
 await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/1-lobby.png` });
+if (process.env.TABULEIRO) await page.selectOption('#boardSel', process.env.TABULEIRO);
 await page.click('#playNew');
 await page.waitForSelector('#game:not(.hidden)');
 for (let i = 0; i < 5; i++) { await page.click('[data-a="bot+"]'); await page.waitForTimeout(120); }

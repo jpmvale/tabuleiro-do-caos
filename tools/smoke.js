@@ -35,11 +35,12 @@ function client(name) {
 
 const a = client('Ana');
 await a.open;
-a.send({ t: 'join', create: true, priv: true, rounds: 3 });
+const BOARD = process.env.TABULEIRO || 'cruzamento';
+a.send({ t: 'join', create: true, priv: true, rounds: 3, board: BOARD });
 const w = await a.next(m => m.t === 'welcome');
 assert.ok(w.code.length === 6);
 const st0 = await a.next(m => m.t === 'state');
-assert.equal(st0.host, w.id); assert.equal(st0.rounds, 3);
+assert.equal(st0.host, w.id); assert.equal(st0.rounds, 3); assert.equal(st0.board, BOARD);
 a.send({ t: 'start' });
 await a.next(m => m.t === 'log' && /pelo menos 3/.test(m.text), 3000);
 
@@ -117,7 +118,7 @@ assert.ok(!back.players.find(p => p.id === wb.id), 'substituto sai');
 assert.ok(back.players.find(p => p.name === 'Caio'), 'quem assistia entra');
 assert.ok(back.players.every(p => p.stars === STARS.start && p.trophies === 0));
 
-console.log(`fases: ${[...seen.phases].join(' → ')} · dados: ${seen.dice} · minigames: ${seen.minigames} · itens da Ana: ${seen.items} · troféus: ${trophies} · minigames: ${[...seen.mgIds].join(', ')}`);
+console.log(`tabuleiro: ${BOARD} · fases: ${[...seen.phases].join(' → ')} · dados: ${seen.dice} · minigames: ${seen.minigames} · itens da Ana: ${seen.items} · troféus: ${trophies} · minigames: ${[...seen.mgIds].join(', ')}`);
 assert.equal(seen.minigames, 3);
 assert.ok(seen.mgIds.size >= 2, 'os minigames se revezam');
 a.ws.close(); c.ws.close(); srv.kill();

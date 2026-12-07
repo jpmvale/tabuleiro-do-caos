@@ -1,6 +1,6 @@
 // Cliente: rede, lobby, painéis e o laço de desenho.
 import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
-import { SPACES, SPACE, distance, arrowTo } from '/shared/board.js';
+import { SPACE, getBoard, BOARDS } from '/shared/board.js';
 import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld } from './draw.js';
 import { beep } from './audio.js';
 
@@ -76,7 +76,7 @@ function renderRooms(list) {
 function join(code, create = false) {
   localStorage.setItem('caos.name', myName());
   send({ t: 'name', name: myName() });
-  send({ t: 'join', code, create, priv: create, rounds: +$('roundSel').value });
+  send({ t: 'join', code, create, priv: create, rounds: +$('roundSel').value, board: $('boardSel').value });
 }
 function showLobby() {
   me = null; S = null;
@@ -86,6 +86,7 @@ function showLobby() {
   send({ t: 'rooms' });
 }
 $('name').value = localStorage.getItem('caos.name') || '';
+for (const b of Object.values(BOARDS)) $('boardSel').insertAdjacentHTML('beforeend', `<option value="${b.id}">${esc(b.name)}</option>`);
 for (const n of ROUNDS.options) $('roundSel').insertAdjacentHTML('beforeend', `<option value="${n}" ${n === ROUNDS.default ? 'selected' : ''}>${n} rodadas</option>`);
 $('playPub').onclick = () => join('PUBLICA');
 $('playNew').onclick = () => join('', true);
@@ -135,12 +136,13 @@ function renderPlayers() {
 }
 
 function renderActions() {
-  const el = $('actions'), p = meP(), tu = S.turn;
+  const el = $('actions'), p = meP(), tu = S.turn, { SPACES, distance, arrowTo } = getBoard(S.board);
   let h = '';
   if (!p) h = '<span class="msg">Você está assistindo. Entra na próxima partida.</span>';
   else if (S.phase === 'espera') {
     if (S.host === me) {
       h = `<button data-a="bot+">+ bot</button><button data-a="bot-">− bot</button>
+        <select data-a="board" style="width:auto">${Object.values(BOARDS).map(b => `<option value="${b.id}" ${b.id === S.board ? 'selected' : ''}>🗺 ${esc(b.name)}</option>`).join('')}</select>
         <select data-a="rounds" style="width:auto">${ROUNDS.options.map(n => `<option value="${n}" ${n === S.rounds ? 'selected' : ''}>${n} rodadas</option>`).join('')}</select>
         <button class="primary" data-a="start" ${S.players.length < MIN_PLAYERS ? 'disabled' : ''}>Começar (${S.players.length}/${MIN_PLAYERS}+)</button>`;
     } else h = `<span class="msg">Esperando ${esc(nameOf(S.host))} começar a partida…</span>`;
@@ -185,13 +187,17 @@ $('actions').addEventListener('click', e => {
   if (a === 'target') { send({ t: 'item', k: picking, target: b.dataset.id }); picking = null; }
   if (a === 'cancel') { picking = null; renderActions(); }
 });
-$('actions').addEventListener('change', e => { if (e.target.dataset.a === 'rounds') send({ t: 'rounds', n: +e.target.value }); });
+$('actions').addEventListener('change', e => {
+  if (e.target.dataset.a === 'rounds') send({ t: 'rounds', n: +e.target.value });
+  if (e.target.dataset.a === 'board') send({ t: 'board', id: e.target.value });
+});
 
 function renderOverlay() {
   const el = $('overlay');
   let h = '';
   if (S.phase === 'espera') {
     h = `<div class="card"><h2>Sala ${esc(S.code)}</h2>
+      <p>Tabuleiro: <b>${esc(getBoard(S.board).name)}</b> · ${esc(getBoard(S.board).desc)}</p>
       <p>Jogadores (${S.players.length}/10, mínimo ${MIN_PLAYERS}):</p>
       <div class="waitlist">${S.players.map(p => `<span style="border:1px solid ${esc(p.color)}">${S.host === p.id ? '👑 ' : ''}${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>`).join('')}</div>
       ${S.spectators.length ? `<p class="help">Assistindo: ${S.spectators.map(esc).join(', ')}</p>` : ''}

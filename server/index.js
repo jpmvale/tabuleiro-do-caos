@@ -118,7 +118,7 @@ function onMsg(c, m) {
       let code = cleanCode(m.code);
       if (m.create) code = newCode();
       if (!code) code = 'PUBLICA';
-      const r = getRoom(code, m.create ? { rounds: m.rounds } : {});
+      const r = getRoom(code, m.create ? { rounds: m.rounds, board: String(m.board || '') } : {});
       if (!r) return c.send({ t: 'error', msg: 'Servidor cheio de salas. Tente de novo em instantes.' });
       if (m.create) r.private = !!m.priv;
       r.join(c);
@@ -127,6 +127,7 @@ function onMsg(c, m) {
     case 'leave': room?.leave(c); c.send({ t: 'left' }); break;
     case 'bot': if (p && p.id === room.hostId) { if (m.add) room.addBot(); else room.removeBot(); } break;
     case 'rounds': if (p) room.setRounds(p, m.n); break;
+    case 'board': if (p) room.setBoard(p, String(m.id)); break;
     case 'start': if (p) room.start(p); break;
     case 'roll': if (p) room.roll(p); break;
     case 'item': if (p) room.useItem(p, String(m.k), m.target); break;

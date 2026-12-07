@@ -1,6 +1,5 @@
 // Bots: decidem no tabuleiro e pulam no minigame. Simples de propósito.
 import { STARS, ITEMS } from '../shared/constants.js';
-import { distance } from '../shared/board.js';
 
 // Turno no tabuleiro: às vezes usa um item, depois rola. Devolve { item, target } ou null.
 export function botItem(room, p) {
@@ -14,6 +13,7 @@ export function botItem(room, p) {
   }
   if (k === 'espelho') {
     // troca com quem estiver mais perto do baú (se for melhor que a própria posição)
+    const { distance } = room.board;
     const best = others.sort((a, b) => distance(a.pos, room.chest) - distance(b.pos, room.chest))[0];
     return best && distance(best.pos, room.chest) < distance(p.pos, room.chest) ? { item: k, target: best.id } : null;
   }

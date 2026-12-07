@@ -14,7 +14,7 @@ Abra em duas abas (ou em dois computadores na mesma rede). Para testar sozinho: 
 sala de espera **+ bot** até ter 3 ou mais, depois **Começar**. O link `/?sala=CODIGO` entra direto.
 
 Variáveis: `PORT` (8080), `MAX_ROOMS` (40), `MAX_CLIENTS` (400), `MAX_PER_IP` (10), `TRUST_PROXY`,
-`ALLOWED_ORIGIN`, `CAOS_VERSION` (vai no `/api/health`). Para testes: `MINIGAME` (fixa um minigame), `TEMPO` (multiplica todas as esperas,
+`ALLOWED_ORIGIN`, `CAOS_VERSION` (vai no `/api/health`). Para testes: `MINIGAME` (fixa um minigame), `TABULEIRO` (no `tools/smoke.js` e no `tools/fotos.js`), `TEMPO` (multiplica todas as esperas,
 `0.05` = 20× mais rápido) e `MG_SEC` (corta o minigame).
 
 Testes: `npm run check` (sintaxe) e `npm test` (regras puras e o servidor de verdade jogando uma partida
@@ -29,11 +29,14 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 - **Seu turno**: use **1 item** (opcional) e role o **dado de 0 a 9**. A **luz dourada** mostra o caminho
   até o baú. Passou pelo baú com 40 ⭐? Escolha se abre. O tempo de decidir é limitado; se acabar, o dado
   rola sozinho (e o baú é aberto, se der).
-- **Tabuleiro**: grande (169 casas), com um anel por fora e seis trilhas cortando o meio (Avenida, Descida,
-  Mirante, Vale e as duas Ladeiras) que se cruzam em 15 cruzamentos (✚). Em cada cruzamento quem está
-  andando escolhe por onde seguir (botões ou teclas 1, 2, 3; se o tempo acabar, segue a primeira). As
-  trilhas têm sentido único (setinhas no chão). A câmera segue quem está jogando; arraste para olhar em
-  volta, use a roda para aproximar e **M** ou o botão **Mapa** para ver o tabuleiro inteiro.
+- **Tabuleiros** (o anfitrião escolhe na sala de espera):
+  - **Grande Cruzamento**: 169 casas, um anel por fora e seis trilhas cortando o meio que se cruzam em
+    15 cruzamentos.
+  - **Pântano Torto**: 147 casas em trilhas tortas de lama entre lagos de contorno irregular, casas em forma
+    de pedra e 8 cruzamentos (Trilha do lodo, Ponte podre, Brejo, Vau dos sapos, Raiz velha).
+  Em cada cruzamento (✚) quem está andando escolhe por onde seguir (botões ou teclas 1, 2, 3; se o tempo
+  acabar, segue a primeira). As trilhas têm sentido único (setinhas no chão). A câmera segue quem está
+  jogando; arraste para olhar em volta, use a roda para aproximar e **M** ou o botão **Mapa** para ver tudo.
 - **Casas**: azul +3 ⭐ · vermelha −3 ⭐ · item (ganha um, até 3 na mochila) · sorte (achou estrelas,
   perdeu estrelas, festa para todos, troca de lugar com alguém, o baú foge, presente).
 - **Itens**: 🎲 Dado duplo (dois dados somados) · 🍄 Turbo (+4 no dado) · 🧤 Luva do ladrão (rouba até
@@ -67,7 +70,7 @@ Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 ## Arquitetura
 
 - `shared/constants.js` regras (estrelas, baú, dado, itens, prêmios, tempos)
-- `shared/board.js` o tabuleiro (grafo de casas montado a partir de pontos fixos e trilhas), distâncias, caminho até o baú e sorteio do baú
+- `shared/board.js` os tabuleiros (grafos de casas montados a partir de pontos fixos e trilhas curvas), distâncias, caminho até o baú e sorteio do baú
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
 - `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`: um arquivo por minigame,
   determinístico pela semente; `shared/arena.js` o que as arenas vistas de cima têm em comum
