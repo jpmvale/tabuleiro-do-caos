@@ -15,7 +15,7 @@ services:
     restart: unless-stopped
     environment:
       CAOS_VERSION: ${IMAGE_TAG:-dev}
-      ALLOWED_ORIGIN: https://caos.imp-software.cloud
+      ALLOWED_ORIGIN: https://tabuleiro-do-caos.imp-software.cloud
       TRUST_PROXY: "1"
       PORT: "3000"
     networks:

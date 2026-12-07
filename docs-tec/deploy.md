@@ -1,6 +1,6 @@
 # Deploy
 
-> Ainda não publicado. Este é o roteiro, copiado do assassino; o domínio sugerido é `caos.imp-software.cloud`.
+> Publicado em `https://tabuleiro-do-caos.imp-software.cloud` (07/12/2026). O id do app na VPS é `caos`.
 
 Mesmo arranjo do tiro e do brasa: um container, `caos-api`, serve a página, os módulos do
 cliente e o WebSocket das salas (`/ws`). O Caddy compartilhado da VPS faz o TLS e repassa tudo para
@@ -8,13 +8,13 @@ ele. Guia geral: `vps-infra/docs/guia-novo-projeto.md`.
 
 | Peça | Onde |
 |---|---|
-| Fonte na VPS | `~/apps/caos`, clone por deploy key somente-leitura (`Host github-caos` no `~/.ssh/config`) |
+| Fonte na VPS | `~/apps/caos`, clone por HTTPS (o repositório é público, sem deploy key) |
 | Stack | `docker-compose.prod.yml` (autônomo, sem base) |
 | Container | `caos-api`, só na rede `edge`, nenhuma porta no host, `USER node`, `tini` como PID 1 |
 | Imagem | `ghcr.io/jpmvale/tabuleiro-do-caos:<sha curto>` (pacote privado) |
 | Estado | **nenhum**: salas e rodadas na memória |
 | Segredos | nenhum: não há `.env` de produção |
-| Roteamento | bloco `caos.imp-software.cloud` no `vps-infra/caddy/Caddyfile` (sem `csp_em_vigor`: o app manda a própria CSP com nonce) |
+| Roteamento | bloco `tabuleiro-do-caos.imp-software.cloud` no `vps-infra/caddy/Caddyfile` (sem `csp_em_vigor`: o app manda a própria CSP com nonce) |
 | Esteira | `ci.yml` → `deploy.yml` → `~/bin/deploy.sh caos <sha>` por chave com forced command |
 | Backup | não há (nada durável no servidor) |
 | Sondas | interna (`metrica-sonda.sh caos`) e externa (Synthetic Monitoring) |
@@ -32,13 +32,11 @@ testes.
 
 Na VPS (usuário `deploy`):
 
-1. DNS: registro A `caos` → `187.77.242.128` no painel da Hostinger. Esperar resolver **na VPS**.
-2. Deploy key de leitura: `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_caos_deploy -N ''`, a
-   `.pub` em GitHub → jpmvale/tabuleiro-do-caos → Settings → Deploy keys (sem escrita), e no `~/.ssh/config`:
-   `Host github-caos / HostName github.com / IdentityFile ~/.ssh/id_ed25519_caos_deploy / IdentitiesOnly yes`.
-3. `git clone git@github-caos:jpmvale/tabuleiro-do-caos.git ~/apps/caos`.
-4. Do `vps-infra`: `bin/deploy.sh`, `caddy/Caddyfile` (validar antes), `crontab` (sonda) e
-   `bin/backup-segredos.sh` (deploy key). Recarregar o Caddy.
+1. DNS: registro A `tabuleiro-do-caos` → `187.77.242.128` no painel da Hostinger. Esperar resolver **na VPS**.
+2. (repositório público: sem deploy key)
+3. `git clone https://github.com/jpmvale/tabuleiro-do-caos.git ~/apps/caos`.
+4. Do `vps-infra`: `bin/deploy.sh`, `bin/checkup-apps.conf`, `caddy/Caddyfile` (validar antes) e
+   `crontab` (sonda). Recarregar o Caddy.
 
 Na máquina de desenvolvimento:
 
