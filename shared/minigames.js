@@ -10,6 +10,9 @@ import { HILL, createHill, stepHill, hillInput, hillRanking, hillBot } from './c
 import { BEAT, createBeat, stepBeat, beatHit, beatRanking, beatBot } from './ritmo.js';
 import { SPOT, createSpot, stepSpot, spotInput, spotRanking, spotBot, lightsOn, flashing } from './holofotes.js';
 import { SEQ, createSeq, stepSeq, seqKey, seqRanking, seqBot, showing, seqTimeLeft } from './sequencia.js';
+import { STAGE, createStage, stepStage, stageInput, stageRanking, stageBot, stageMult } from './palco.js';
+import { FLOE, createFloe, stepFloe, floeInput, floeRanking, floeBot } from './banquisa.js';
+import { COUNT, createCount, stepCount, countInput, countRanking, countBot, countPhase, animalsAt } from './contagem.js';
 import { KART, createKart, stepKart, kartInput, kartRanking, kartBot } from './kart.js';
 
 const r = v => Math.round(v);
@@ -133,6 +136,50 @@ export const MINIGAMES = {
       p: [...run.players.values()].map(p => [p.id, p.prog, p.alive ? 1 : 0, p.done ? 1 : 0]),
     }),
     bot: seqBot,
+  },
+  palco: {
+    info: STAGE,
+    create: (ids, seed, opts) => createStage(ids, seed, opts),
+    step: stepStage,
+    input: stageInput,
+    ranking: stageRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 1000) / 1000, end: run.end,
+      n: run.notes.filter(n => n.t > run.t - 0.6 && n.t < run.t + STAGE.fall + 0.6).map(n => [n.id, n.lane, n.t]),
+      p: [...run.players.values()].map(p => [p.id, p.score, p.combo, p.last ? p.last.n : -1, p.last ? p.last.pts : -1, stageMult(p.combo)]),
+    }),
+    bot: stageBot,
+  },
+  banquisa: {
+    info: FLOE,
+    create: (ids, seed, opts) => createFloe(ids, seed, opts),
+    step: stepFloe,
+    input: floeInput,
+    ranking: floeRanking,
+    // o contorno sai da semente (o cliente refaz); vai só a escala
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, sd: run.seed, sc: Math.round(run.scale * 1000) / 1000,
+      p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), p.alive ? (p.sinkT ? 2 : 1) : 0, p.dashT > 0 ? 1 : 0, Math.round(p.cool * 10) / 10]),
+    }),
+    bot: floeBot,
+  },
+  contagem: {
+    info: COUNT,
+    create: (ids, seed, opts) => createCount(ids, seed, opts),
+    step: stepCount,
+    input: countInput,
+    ranking: countRanking,
+    // o palpite de cada um só aparece na revelação; antes vai só o seu (o cliente filtra pelo id)
+    snap: run => {
+      const ph = countPhase(run), rd = run.rounds[run.ri] || run.rounds.at(-1);
+      return {
+        tt: Math.round(run.t * 100) / 100, ph, ri: run.ri + 1, nr: run.rounds.length, tg: rd.target,
+        ans: ph === 'conta' ? rd.answer : null, a: ph === 'passa' || ph === 'fecha' ? animalsAt(run) : [],
+        left: Math.round(Math.max(0, (ph === 'fecha' ? rd.close : ph === 'conta' ? rd.end : rd.start) - run.t) * 10) / 10,
+        p: [...run.players.values()].map(p => [p.id, p.score, ph === 'conta' ? p.guess : null, p.guess]),
+      };
+    },
+    bot: countBot,
   },
 };
 export const MINIGAME_IDS = Object.keys(MINIGAMES);

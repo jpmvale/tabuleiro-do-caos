@@ -2,12 +2,15 @@
 import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
 import { SPACE, getBoard, BOARDS } from '/shared/board.js';
 import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld,
-  drawBeat, beatReset, beatOnSnap, beatTry, beatCursor, drawSpot, drawSeq } from './draw.js';
+  drawBeat, beatReset, beatOnSnap, beatTry, beatCursor, drawSpot, drawSeq,
+  drawStage, stageReset, stageTry, stageLaneAt, drawFloe, drawCount } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina', 'holofotes']);
+const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina', 'holofotes', 'banquisa']);
+const DASH_MG = new Set(['colina', 'banquisa']);
+const LANE_CODE = { KeyD: 0, Digit1: 0, ArrowLeft: 0, KeyF: 1, Digit2: 1, ArrowDown: 1, KeyJ: 2, Digit3: 2, ArrowUp: 2, KeyK: 3, Digit4: 3, ArrowRight: 3 };
 const HINTS = {
   bomba: '<b>WASD</b> ou <b>setas</b> para andar (ou segure o mouse/dedo). Encoste em alguém para passar a 💣!',
   chao: '<b>WASD</b> ou <b>setas</b> (ou segure o mouse/dedo). Pisou, rachou; pisou de novo, caiu. Não fique parado!',
@@ -18,6 +21,9 @@ const HINTS = {
   ritmo: 'Clique (ou toque) no círculo quando o anel encostar nele. <b>Z</b>/<b>X</b> com o mouse em cima também vale.',
   holofotes: 'Está escuro! <b>WASD</b>/<b>setas</b> (ou segure o mouse/dedo). Fuja das luzes: 1 s seguido nelas e você sai.',
   sequencia: 'Decore e repita com <b>setas</b>/<b>WASD</b> ou os botões:',
+  palco: 'Aperte <b>D F J K</b> (ou <b>1 2 3 4</b>, ou toque na pista) quando a nota chegar na linha. Apertar à toa zera o combo!',
+  banquisa: '<b>WASD</b>/<b>setas</b> andam (o gelo escorrega), <b>Espaço</b> (ou dois toques) dá um tranco. Não caia na água!',
+  contagem: 'Conte só o bicho pedido: <b>Espaço</b> ou <b>+1</b> soma, <b>↓</b> ou <b>−1</b> desfaz.',
 };
 let mgId = null, ws, me = null, S = null, roomCode = '', deadline = 0, snaps = [], picking = null, lastActions = '';
 const fx = { dice: null, floats: [] };
@@ -59,8 +65,8 @@ function onMsg(m) {
       if (m.k === 'trofeu') { fx.floats.push({ id: m.id, text: '🏆 +1', t0: performance.now() }); beep('trofeu'); }
       break;
     }
-    case 'mgstart': snaps = []; mgId = m.id; keys.clear(); lastMv = ''; beatReset(); break;
-    case 'mg': mgId = m.id; { const at = performance.now(); snaps.push({ ...m, at }); if (m.id === 'ritmo') beatOnSnap(m, at); } if (snaps.length > 30) snaps.shift(); break;
+    case 'mgstart': snaps = []; mgId = m.id; keys.clear(); lastMv = ''; beatReset(); stageReset(); break;
+    case 'mg': mgId = m.id; { const at = performance.now(); snaps.push({ ...m, at }); if (m.id === 'ritmo' || m.id === 'palco') beatOnSnap(m, at); } if (snaps.length > 30) snaps.shift(); break;
   }
 }
 
@@ -173,7 +179,8 @@ function renderActions() {
   } else if (S.phase === 'tabuleiro' && tu) {
     const sp = SPACES[meP().pos];
     h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : tu.step === 'caminho' ? ' (escolhendo o caminho)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
-  } else if (S.phase === 'minigame') h = `<span class="msg">${HINTS[mgId] || ''}</span>` + (mgId === 'sequencia' ? `<span class="seqpad">${SEQ_KEYS.map((d, i) => `<button data-a="seq" data-d="${i}">${d}</button>`).join('')}</span>` : '');
+  } else if (S.phase === 'minigame') h = `<span class="msg">${HINTS[mgId] || ''}</span>` + (mgId === 'sequencia' ? `<span class="seqpad">${SEQ_KEYS.map((d, i) => `<button data-a="seq" data-d="${i}">${d}</button>`).join('')}</span>` : '')
+    + (mgId === 'contagem' ? '<span class="seqpad"><button data-a="cnt" data-d="-1">−1</button><button class="primary" data-a="cnt" data-d="1">+1</button></span>' : '');
   if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
 }
 
@@ -188,6 +195,7 @@ $('actions').addEventListener('click', e => {
   if (a === 'nobuy') send({ t: 'buy', yes: false });
   if (a === 'path') send({ t: 'path', to: +b.dataset.to });
   if (a === 'seq') send({ t: 'mi', k: 'key', d: +b.dataset.d });
+  if (a === 'cnt') send({ t: 'mi', k: 'cnt', d: +b.dataset.d });
   if (a === 'item') { const k = b.dataset.k; if (ITEMS[k].target) { picking = k; renderActions(); } else send({ t: 'item', k }); }
   if (a === 'target') { send({ t: 'item', k: picking, target: b.dataset.id }); picking = null; }
   if (a === 'cancel') { picking = null; renderActions(); }
@@ -265,13 +273,22 @@ addEventListener('keydown', e => {
     if (SEQ_CODE[e.code] != null && !e.repeat) { send({ t: 'mi', k: 'key', d: SEQ_CODE[e.code] }); e.preventDefault(); }
     return;
   }
+  if (S.phase === 'minigame' && mgId === 'palco') {
+    if (LANE_CODE[e.code] != null) { e.preventDefault(); if (!e.repeat) { const m = stageTry(LANE_CODE[e.code], performance.now(), snaps); if (m) send(m); } }
+    return;
+  }
+  if (S.phase === 'minigame' && mgId === 'contagem') {
+    const d = ['Space', 'ArrowUp', 'KeyW', 'Equal', 'NumpadAdd'].includes(e.code) ? 1 : ['ArrowDown', 'KeyS', 'Minus', 'NumpadSubtract', 'Backspace'].includes(e.code) ? -1 : 0;
+    if (d) { e.preventDefault(); if (!e.repeat) send({ t: 'mi', k: 'cnt', d }); }
+    return;
+  }
   if (S.phase === 'minigame' && mgId === 'ritmo') {
     if ((e.code === 'KeyZ' || e.code === 'KeyX') && !e.repeat && mousePos) { const m = beatTry(mousePos[0], mousePos[1], performance.now(), snaps); if (m) send(m); }
     return;
   }
   if (S.phase === 'minigame' && (ARENA_MG.has(mgId) || mgId === 'kart')) {
     if (MOVE_KEYS[e.code]) { keys.add(e.code); sendMove(); e.preventDefault(); }
-    if (e.code === 'Space' && mgId === 'colina' && !e.repeat) { send({ t: 'mi', k: 'dash' }); e.preventDefault(); }
+    if (e.code === 'Space' && DASH_MG.has(mgId) && !e.repeat) { send({ t: 'mi', k: 'dash' }); e.preventDefault(); }
     return;
   }
   if (e.code === 'Space' || e.key === 'ArrowUp' || e.code === 'KeyW') {
@@ -284,10 +301,11 @@ addEventListener('blur', () => { keys.clear(); pointer = null; sendMove(); });
 const toCanvas = e => { const r = $('view').getBoundingClientRect(); return [(e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio]; };
 $('view').addEventListener('pointerdown', e => {
   if (S?.phase !== 'minigame') return;
-  if (mgId === 'colina' && e.timeStamp - lastTap < 300) send({ t: 'mi', k: 'dash' });
+  if (DASH_MG.has(mgId) && e.timeStamp - lastTap < 300) send({ t: 'mi', k: 'dash' });
   lastTap = e.timeStamp;
   if (mgId === 'ritmo') { const p = toCanvas(e); const m = beatTry(p[0], p[1], performance.now(), snaps); if (m) send(m); return; }
-  if (mgId === 'sequencia') return;
+  if (mgId === 'palco') { const l = stageLaneAt(toCanvas(e)[0]); if (l >= 0) { const m = stageTry(l, performance.now(), snaps); if (m) send(m); } return; }
+  if (mgId === 'sequencia' || mgId === 'contagem') return;
   if (ARENA_MG.has(mgId) || mgId === 'kart') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
   else send({ t: 'mi', k: 'jump' });
 });
@@ -325,7 +343,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
-    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill, ritmo: drawBeat, holofotes: drawSpot, sequencia: drawSeq }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
+    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill, ritmo: drawBeat, holofotes: drawSpot, sequencia: drawSeq, palco: drawStage, banquisa: drawFloe, contagem: drawCount }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
     else drawBoard(ctx, cv, S, me, now, dt, fx, S.turn?.pid === me && S.turn.step === 'caminho' ? S.turn.options : null);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);

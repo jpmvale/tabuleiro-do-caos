@@ -72,6 +72,13 @@ Um por rodada, sorteado sem repetir o anterior. Todos de 30 a 90 s, para 3 a 10 
   clarão rápido mostra onde todo mundo está. O último no escuro vence.
 - **Siga a sequência**: aparece uma sequência de setas; depois cada um repete com setas/WASD ou os botões.
   Cada fase tem uma seta a mais; errou ou demorou, saiu. Quem for mais longe vence.
+- **Palco**: notas descem em 4 pistas coloridas até a linha do palco; aperte D F J K (ou 1 2 3 4, setas,
+  ou toque na pista) quando a nota chega. Acertos seguidos sobem o multiplicador até ×4; deixar passar ou
+  apertar à toa zera. Uns 44 s, a música vai acelerando e ganhando acordes.
+- **Banquisa**: todo mundo num bloco de gelo de contorno torto que derrete pelas bordas. O gelo escorrega,
+  Espaço (ou dois toques) dá um tranco que empurra. Caiu na água, saiu. O último no gelo vence.
+- **Conta-bichos**: 3 rodadas. Aparece qual bicho contar e uma manada atravessa o pasto, misturada com
+  outros bichos. Espaço (ou +1) soma, ↓ (ou −1) desfaz. Na mosca vale 10, errou por 1 vale 6, por 2 vale 3.
 
 Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 
@@ -81,7 +88,7 @@ Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 - `shared/board.js` os tabuleiros (grafos de casas montados a partir de pontos fixos e trilhas curvas), distâncias, caminho até o baú e sorteio do baú
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
 - `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`, `ritmo.js`,
-  `holofotes.js`, `sequencia.js`: um arquivo por minigame,
+  `holofotes.js`, `sequencia.js`, `palco.js`, `banquisa.js`, `contagem.js`: um arquivo por minigame,
   determinístico pela semente; `shared/arena.js` o que as arenas vistas de cima têm em comum
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)

@@ -11,6 +11,9 @@ import { HILL } from '/shared/colina.js';
 import { BEAT, judge } from '/shared/ritmo.js';
 import { SPOT } from '/shared/holofotes.js';
 import { SEQ_ICONS } from '/shared/sequencia.js';
+import { STAGE, LANE_KEYS, LANE_COLORS } from '/shared/palco.js';
+import { FLOE, floeShape, floeOutline } from '/shared/banquisa.js';
+import { COUNT } from '/shared/contagem.js';
 
 const ICON = { item: '🎁', sorte: '?', inicio: '★' };
 
@@ -674,4 +677,170 @@ export function drawSeq(ctx, cv, S, me, snaps, now) {
   const byId = new Map(S.players.map(p => [p.id, p]));
   const rows = b.p.map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', !p[2] ? '✕' : p[3] ? '✓' : b.ph === 'vez' ? `${p[1]}/${b.len}` : '…', p[0] === me]; });
   scoreboard(ctx, rows, '🧠 Na disputa');
+}
+
+// ---------- minigame Palco ----------
+// usa o mesmo relógio do "Toque no ritmo" (beatOnSnap alimenta os dois)
+const lanes = { hits: new Map(), pops: [], press: [0, 0, 0, 0], view: null };
+export function stageReset() { lanes.hits.clear(); lanes.pops = []; lanes.press = [0, 0, 0, 0]; }
+export function stageLaneAt(px) { const v = lanes.view; if (!v) return -1; const l = Math.floor((px - v.x0) / v.lw); return l >= 0 && l < 4 ? l : -1; }
+// apertou a pista: acerta a nota mais próxima dela ou é um aperto à toa (zera o combo)
+export function stageTry(lane, now, snaps) {
+  const b = snaps.at(-1);
+  if (!b || beat.off == null || b.tt < 0) return null;
+  lanes.press[lane] = now;
+  const t = songT(now);
+  const cand = b.n.filter(([id, l, nt]) => l === lane && !lanes.hits.has(id) && Math.abs(t - nt) <= BEAT.windows[2][0] + 0.1).sort((p, q) => Math.abs(t - p[2]) - Math.abs(t - q[2]))[0];
+  if (!cand) { lanes.pops.push({ lane, pts: -1, t0: now }); return { t: 'mi', k: 'bad' }; }
+  const off = t - cand[2], pts = judge(off);
+  lanes.hits.set(cand[0], pts);
+  lanes.pops.push({ lane, pts, t0: now });
+  return pts ? { t: 'mi', k: 'hit', n: cand[0], off: Math.round(off * 1000) / 1000 } : { t: 'mi', k: 'bad' };
+}
+export function drawStage(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#0d0a16'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), t = songT(now);
+  const top = 60 * devicePixelRatio, bottom = cv.height - 110 * devicePixelRatio, H = bottom - top, lw = Math.min(110 * devicePixelRatio, (cv.width - 260) / 4), x0 = cv.width / 2 - lw * 2;
+  const hitY = bottom - H * 0.12;
+  lanes.view = { x0, lw };
+  // pista em perspectiva leve: fundo, divisórias e a linha do palco
+  const g = ctx.createLinearGradient(0, top, 0, bottom); g.addColorStop(0, '#1a1330'); g.addColorStop(1, '#2b1d48');
+  ctx.fillStyle = g; ctx.fillRect(x0, top, lw * 4, H);
+  for (let l = 0; l < 4; l++) {
+    const lit = Math.max(0, 1 - (now - lanes.press[l]) / 180);
+    if (lit) { ctx.fillStyle = LANE_COLORS[l] + '33'; ctx.fillRect(x0 + l * lw, top, lw, H); }
+    ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 + l * lw, top); ctx.lineTo(x0 + l * lw, bottom); ctx.stroke();
+  }
+  ctx.strokeRect(x0, top, lw * 4, H);
+  // marcas do compasso descendo, para dar a sensação de velocidade
+  ctx.strokeStyle = 'rgba(255,255,255,.05)';
+  for (let k = 0; k < 8; k++) { const y = hitY - (((k * 0.25 - t) % 2 + 2) % 2) / STAGE.fall * (hitY - top); if (y > top) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + lw * 4, y); ctx.stroke(); } }
+  ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x0, hitY); ctx.lineTo(x0 + lw * 4, hitY); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let l = 0; l < 4; l++) {
+    const cx = x0 + (l + 0.5) * lw, lit = Math.max(0, 1 - (now - lanes.press[l]) / 180);
+    ctx.beginPath(); ctx.ellipse(cx, hitY, lw * 0.36, lw * 0.16, 0, 0, Math.PI * 2);
+    ctx.fillStyle = lit ? LANE_COLORS[l] : 'rgba(0,0,0,.5)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = LANE_COLORS[l]; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(lw * 0.16)}px system-ui`; ctx.fillText(LANE_KEYS[l], cx, hitY + lw * 0.32);
+  }
+  // notas: descem da borda de cima até a linha
+  for (const [id, l, nt] of b.n) {
+    if (lanes.hits.has(id)) continue;
+    const k = (nt - t) / STAGE.fall;
+    if (k > 1 || t - nt > 0.3) continue;
+    const y = hitY - k * (hitY - top), cx = x0 + (l + 0.5) * lw;
+    ctx.globalAlpha = t > nt + BEAT.windows[2][0] ? 0.35 : 1;
+    ctx.beginPath(); ctx.ellipse(cx, y, lw * 0.34, lw * 0.14, 0, 0, Math.PI * 2);
+    ctx.fillStyle = LANE_COLORS[l]; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, y - lw * 0.03, lw * 0.16, lw * 0.05, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  const mine = b.p.find(p => p[0] === me);
+  if (mine && mine[4] === 0 && mine[3] > 0 && !lanes.hits.has(mine[3])) {
+    lanes.hits.set(mine[3], 0);
+    const n = b.n.find(q => q[0] === mine[3]); if (n) lanes.pops.push({ lane: n[1], pts: 0, t0: now });
+  }
+  lanes.pops = lanes.pops.filter(p => now - p.t0 < 600);
+  for (const p of lanes.pops) {
+    const a = (now - p.t0) / 600;
+    ctx.globalAlpha = 1 - a; ctx.font = `bold ${Math.round(lw * 0.22)}px system-ui`;
+    ctx.fillStyle = { 300: '#7fe0ff', 100: '#8fe39a', 50: '#ffd23f', 0: '#ff6a6e', '-1': '#ff6a6e' }[p.pts];
+    ctx.fillText(p.pts > 0 ? String(p.pts) : p.pts === 0 ? 'passou' : 'à toa', x0 + (p.lane + 0.5) * lw, hitY - lw * 0.5 - a * 30);
+    ctx.globalAlpha = 1;
+  }
+  if (mine) {
+    ctx.font = `bold ${Math.round(lw * 0.24)}px system-ui`; ctx.fillStyle = '#ffd23f';
+    ctx.fillText(mine[2] > 2 ? `${mine[2]} seguidas · ×${mine[5]}` : `×${mine[5]}`, x0 + lw * 4 + lw * 0.9, hitY - lw * 0.2);
+  }
+  if (!countdown(ctx, cv, b.tt)) {
+    const byId = new Map(S.players.map(p => [p.id, p]));
+    const rows = b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', `${p[1]} ×${p[5]}`, p[0] === me]; });
+    scoreboard(ctx, rows, `🎸 Pontos · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
+  }
+}
+
+// ---------- minigame Banquisa ----------
+let floeCache = { sd: null, shape: null };
+export function drawFloe(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#0b2a44'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const fr = arenaFrame(cv, snaps, now, FLOE.w, FLOE.h), { b, s, X, Y } = fr;
+  if (floeCache.sd !== b.sd) floeCache = { sd: b.sd, shape: floeShape(b.sd) };
+  // água com ondinhas
+  ctx.fillStyle = '#12406a'; ctx.fillRect(X(0), Y(0), FLOE.w * s, FLOE.h * s);
+  ctx.strokeStyle = 'rgba(160,210,255,.18)'; ctx.lineWidth = 2 * s;
+  for (let k = 0; k < 14; k++) {
+    const y = 20 + k * 40, ph = now / 900 + k;
+    ctx.beginPath();
+    for (let x = 0; x <= FLOE.w; x += 30) { const yy = y + Math.sin(x / 60 + ph) * 5; x ? ctx.lineTo(X(x), Y(yy)) : ctx.moveTo(X(x), Y(yy)); }
+    ctx.stroke();
+  }
+  const outline = (sc, fill, stroke, lw) => {
+    const pts = floeOutline(floeCache.shape, sc);
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw * s; ctx.stroke(); }
+  };
+  outline(b.sc * 1.04, 'rgba(200,235,255,.25)');       // gelo fino da borda, derretendo
+  outline(b.sc, '#dff3ff', '#9fd0ef', 4);
+  outline(b.sc * 0.7, 'rgba(180,220,245,.45)');
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  for (const p of b.p) {
+    if (!p[3]) continue;
+    const [x, y] = lerpPos(fr, p), pl = byId.get(p[0]) || { name: '?', color: '#888' };
+    if (p[4]) { ctx.beginPath(); ctx.arc(X(x), Y(y), (FLOE.r + 7) * s, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fill(); }
+    dot(ctx, X(x), Y(y), FLOE.r * s * (p[3] === 2 ? 0.7 : 1), pl.color, p[0] === me, pl.name + (p[0] === me && p[3] === 1 ? (p[5] > 0 ? ' · ⏳' : ' · tranco pronto') : ''), s, p[3] === 2);
+  }
+  if (!countdown(ctx, cv, b.tt)) {
+    const alive = b.p.filter(p => p[3] === 1).length, mine = b.p.find(p => p[0] === me);
+    ctx.fillStyle = mine && !mine[3] ? '#ff8a8e' : '#fff'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(mine && mine[3] !== 1 ? `Splash! Você caiu na água · ${alive} ainda no gelo` : `${alive} no gelo · o gelo está derretendo`, cv.width / 2, 64);
+  }
+}
+
+// ---------- minigame Conta-bichos ----------
+export function drawCount(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#16260f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), v = fit(cv, COUNT.w, COUNT.h, 20), { s } = v, X = x => v.ox + x * s, Y = y => v.oy + y * s;
+  arenaView = v; bombView = null;
+  ctx.fillStyle = '#3f7a32'; ctx.fillRect(X(0), Y(0), COUNT.w * s, COUNT.h * s);
+  ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(0), COUNT.w * s, COUNT.h * s); ctx.clip();
+  // tufos de capim espalhados (sempre os mesmos)
+  ctx.fillStyle = '#4f8f3d';
+  for (let k = 0; k < 60; k++) { const x = (k * 137.5) % COUNT.w, y = (k * 71.3 + (k % 7) * 23) % COUNT.h; ctx.beginPath(); ctx.ellipse(X(x), Y(y), 14 * s, 6 * s, (k % 5) * 0.4, 0, Math.PI * 2); ctx.fill(); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const dt = (now - b.at) / 1000;
+  ctx.font = `${Math.round(40 * s)}px system-ui`;
+  for (const [type, x, y, vx] of b.a) {
+    const xx = x + vx * Math.min(dt, 0.2), hop = Math.abs(Math.sin((xx + y) / 18)) * 6;
+    ctx.save(); ctx.translate(X(xx), Y(y) - hop * s);
+    if (vx > 0) ctx.scale(-1, 1); // os emojis olham para a esquerda
+    ctx.fillText(type, 0, 0); ctx.restore();
+  }
+  ctx.restore();
+  if (countdown(ctx, cv, b.tt)) return;
+  const mine = b.p.find(p => p[0] === me);
+  const panel = (txt, y, size, color = '#fff') => { ctx.font = `bold ${size}px system-ui`; ctx.fillStyle = 'rgba(0,0,0,.55)'; const w = ctx.measureText(txt).width + 40; roundRect(ctx, cv.width / 2 - w / 2, y - size * 0.8, w, size * 1.6, 12); ctx.fill(); ctx.fillStyle = color; ctx.fillText(txt, cv.width / 2, y); };
+  if (b.ph === 'mostra') { panel(`Rodada ${b.ri} de ${b.nr}: conte ${b.tg}`, cv.height / 2, Math.round(44 * s)); return; }
+  if (b.ph === 'passa' || b.ph === 'fecha') {
+    panel(`Contando ${b.tg} · você: ${mine ? mine[3] : 0}`, Y(40), Math.round(24 * s), '#ffd23f');
+    if (b.ph === 'fecha') panel(`Último ajuste! ${b.left.toFixed(1)} s`, cv.height / 2, Math.round(36 * s));
+    return;
+  }
+  if (b.ph === 'conta') {
+    panel(`Eram ${b.ans} ${b.tg}`, Y(110), Math.round(46 * s), '#ffd23f');
+    const byId = new Map(S.players.map(p => [p.id, p]));
+    const rows = b.p.slice().sort((p, q) => Math.abs(p[2] - b.ans) - Math.abs(q[2] - b.ans));
+    ctx.font = `bold ${Math.round(18 * s)}px system-ui`;
+    rows.forEach((p, i) => {
+      const pl = byId.get(p[0]) || {}, e = Math.abs(p[2] - b.ans), pts = COUNT.pts[e] ?? 0;
+      const y = Y(190) + i * 26 * s;
+      ctx.fillStyle = p[0] === me ? '#fff' : '#e8e8e8';
+      ctx.fillText(`${pl.name || '?'}: ${p[2]} ${pts ? `(+${pts})` : ''}`, cv.width / 2, y);
+    });
+  }
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  scoreboard(ctx, b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[1], p[0] === me]; }), `🐾 Pontos · rodada ${b.ri}/${b.nr}`);
 }
