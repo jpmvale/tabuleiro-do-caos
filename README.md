@@ -93,6 +93,16 @@ Um por rodada, tirado de um saco embaralhado: todos saem antes de algum repetir,
   +1 para os três primeiros; errou tira 1 e trava 1 s.
 - **Dança dos tocos**: anda-se pela clareira enquanto a música toca; quando ela para, aparecem tocos de
   contorno torto, sempre menos que gente. Quem não sentar sai. Até sobrar um.
+- **Caça-pares**: 20 cartas viradas, cada um com o seu baralho embaralhado. Clique em duas: iguais ficam
+  abertas. Quem achar os 10 pares primeiro vence; no fim do tempo, conta quantos pares cada um achou.
+- **Troncos rolando**: troncos atravessam a clareira, primeiro na horizontal e depois também na vertical,
+  cada vez maiores e mais rápidos. Encostou, saiu.
+- **Infla e para**: 4 rodadas enchendo um balão de limite escondido (Espaço ou o botão enche, Enter ou Parar
+  guarda). Guardou, soma o tamanho; estourou, não soma nada.
+- **Labirinto**: todos largam do mesmo canto de um labirinto de cerca viva sorteado; primeiro na 🏁 vence,
+  e quem não chegar é classificado pela distância que faltava.
+- **Ache o intruso**: 8 rodadas de uma grade de desenhos iguais com um parecido no meio (cada vez mais
+  cartas). Os três primeiros a clicar nele ganham 6, 4 e 3; errar tira 1 e trava 1 s.
 
 Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 
@@ -103,7 +113,8 @@ Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
 - `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`, `ritmo.js`,
   `holofotes.js`, `sequencia.js`, `palco.js`, `banquisa.js`, `contagem.js`,
-  `tinta.js`, `cofre.js`, `baloes.js`, `rastro.js`, `conta.js`, `tocos.js`: um arquivo por minigame,
+  `tinta.js`, `cofre.js`, `baloes.js`, `rastro.js`, `conta.js`, `tocos.js`,
+  `memoria.js`, `troncos.js`, `infla.js`, `labirinto.js`, `intruso.js`: um arquivo por minigame,
   determinístico pela semente; `shared/arena.js` o que as arenas vistas de cima têm em comum
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)

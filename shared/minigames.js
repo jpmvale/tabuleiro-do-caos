@@ -19,6 +19,11 @@ import { BALLOON, createBalloon, stepBalloon, balloonPop, balloonRanking, balloo
 import { TRAIL, createTrail, stepTrail, trailInput, trailRanking, trailBot, trailGrid } from './rastro.js';
 import { QUIZ, createQuiz, stepQuiz, quizAnswer, quizRanking, quizBot } from './conta.js';
 import { STUMP, createStump, stepStump, stumpInput, stumpRanking, stumpBot } from './tocos.js';
+import { PAIRS, createPairs, stepPairs, pairsFlip, pairsRanking, pairsBot } from './memoria.js';
+import { LOGS, createLogs, stepLogs, logsInput, logsRanking, logsBot } from './troncos.js';
+import { PUMP, createPump, stepPump, pumpInput, pumpRanking, pumpBot } from './infla.js';
+import { MAZE, createMaze, stepMaze, mazeInput, mazeRanking, mazeBot } from './labirinto.js';
+import { ODD, createOdd, stepOdd, oddPick, oddRanking, oddBot } from './intruso.js';
 import { KART, createKart, stepKart, kartInput, kartRanking, kartBot } from './kart.js';
 
 const r = v => Math.round(v);
@@ -268,6 +273,75 @@ export const MINIGAMES = {
       p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), p.alive ? 1 : 0, p.seat ? 1 : 0]),
     }),
     bot: stumpBot,
+  },
+  memoria: {
+    info: PAIRS,
+    create: (ids, seed, opts) => createPairs(ids, seed, opts),
+    step: stepPairs,
+    input: (run, id, m) => { if (m.k === 'flip') pairsFlip(run, id, m.i); },
+    ranking: pairsRanking,
+    // de cada um vão só as cartas abertas (as viradas não saem do servidor)
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, end: run.dur, ic: run.icons,
+      p: [...run.players.values()].map(p => [p.id, p.pairs, p.finish ? Math.round(p.finish * 10) / 10 : 0,
+        [...p.done].map(i => [i, p.deck[i]]), p.open.map(i => [i, p.deck[i]]), p.shut > 0 ? 1 : 0]),
+    }),
+    bot: pairsBot,
+  },
+  troncos: {
+    info: LOGS,
+    create: (ids, seed, opts) => createLogs(ids, seed, opts),
+    step: stepLogs,
+    input: (run, id, m) => { if (m.k === 'mv') logsInput(run, id, m.x, m.y); },
+    ranking: logsRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100,
+      l: run.logs.map(L => [L.id, L.vert ? 1 : 0, r(L.a), r(L.b), r(L.pos), L.dir * r(L.speed)]),
+      p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), p.alive ? 1 : 0]),
+    }),
+    bot: logsBot,
+  },
+  infla: {
+    info: PUMP,
+    create: (ids, seed, opts) => createPump(ids, seed, opts),
+    step: stepPump,
+    input: pumpInput,
+    ranking: pumpRanking,
+    // o limite só aparece no fim da rodada; o tamanho dos outros também (antes, só se encheu, parou ou estourou)
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, ph: run.ph, ri: run.ri + 1, nr: PUMP.rounds, left: Math.round(Math.max(0, run.phT) * 10) / 10,
+      lim: run.ph === 'mostra' ? run.limits[run.ri] : null,
+      p: [...run.players.values()].map(p => [p.id, p.total, p.state, p.size, run.ph === 'mostra' ? p.got.at(-1) : null]),
+    }),
+    bot: pumpBot,
+  },
+  labirinto: {
+    info: MAZE,
+    create: (ids, seed, opts) => createMaze(ids, seed, opts),
+    step: stepMaze,
+    input: (run, id, m) => { if (m.k === 'mv') mazeInput(run, id, m.x, m.y); },
+    ranking: mazeRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, end: run.dur, sd: run.seed,
+      p: [...run.players.values()].map(p => [p.id, p.cell, p.finish ? Math.round(p.finish * 10) / 10 : 0, run.dist[p.cell]]),
+    }),
+    bot: mazeBot,
+  },
+  intruso: {
+    info: ODD,
+    create: (ids, seed, opts) => createOdd(ids, seed, opts),
+    step: stepOdd,
+    input: (run, id, m) => { if (m.k === 'pick') oddPick(run, id, m.i); },
+    ranking: oddRanking,
+    snap: run => {
+      const q = run.qs[Math.min(run.qi, run.qs.length - 1)];
+      return {
+        tt: Math.round(run.t * 100) / 100, ph: run.ph, qi: run.qi + 1, nq: run.qs.length, left: Math.round(Math.max(0, run.phT) * 10) / 10,
+        g: [q.cols, q.rows, q.base, q.odd, q.at],
+        p: [...run.players.values()].map(p => [p.id, p.score, p.ok ? 1 : 0, p.lockT > 0 ? 1 : 0]),
+      };
+    },
+    bot: oddBot,
   },
 };
 export const MINIGAME_IDS = Object.keys(MINIGAMES);

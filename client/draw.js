@@ -18,6 +18,10 @@ import { PAINT } from '/shared/tinta.js';
 import { TRAIL } from '/shared/rastro.js';
 import { STUMP, stumpShape } from '/shared/tocos.js';
 import { BALLOON, balloonAt } from '/shared/baloes.js';
+import { PAIRS } from '/shared/memoria.js';
+import { LOGS } from '/shared/troncos.js';
+import { PUMP } from '/shared/infla.js';
+import { MAZE, makeMaze } from '/shared/labirinto.js';
 
 const SPACE_ICON = { item: '🎁', sorte: '?', inicio: '★', azul: '+', vermelho: '−' };
 
@@ -1134,4 +1138,201 @@ export function drawStumps(ctx, cv, S, me, snaps, now) {
   const msg = mine && !mine[3] ? `Você ficou em pé e saiu · ${alive} na roda` : b.ph === 'musica' ? `🎵 Rodada ${b.rd} · a música está tocando… ${alive} na roda` : b.ph === 'corre' ? `A MÚSICA PAROU! Sente num toco! ${b.left.toFixed(1)} s` : 'Quem ficou em pé saiu!';
   ctx.font = `bold ${b.ph === 'corre' ? 20 : 16}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = b.ph === 'corre' ? '#ffd23f' : mine && !mine[3] ? '#ff8a8e' : '#fff';
   ctx.fillText(msg, cv.width / 2, 64);
+}
+
+// ---------- peças comuns dos minigames de clicar numa grade ----------
+let gridView = null; // { x0, y0, cw, ch, cols, rows }
+export function gridHit(px, py) {
+  const v = gridView; if (!v) return -1;
+  const c = Math.floor((px - v.x0) / v.cw), r = Math.floor((py - v.y0) / v.ch);
+  return c >= 0 && r >= 0 && c < v.cols && r < v.rows ? r * v.cols + c : -1;
+}
+// carta de cantos tortos (nada de retângulo perfeito)
+function card(ctx, x, y, w, h, seed) {
+  const j = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+  const r = Math.min(w, h) * 0.18;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y + j(1) * 3); ctx.lineTo(x + w - r, y + j(2) * 3);
+  ctx.quadraticCurveTo(x + w, y, x + w - j(3) * 3, y + r); ctx.lineTo(x + w - j(4) * 3, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h - j(5) * 3); ctx.lineTo(x + r, y + h - j(6) * 3);
+  ctx.quadraticCurveTo(x, y + h, x + j(7) * 3, y + h - r); ctx.lineTo(x + j(8) * 3, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y + j(1) * 3); ctx.closePath();
+}
+
+// ---------- minigame Caça-pares ----------
+export function drawPairs(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#1a2230'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), mine = b.p.find(p => p[0] === me), byId = new Map(S.players.map(p => [p.id, p]));
+  const top = 70 * devicePixelRatio, bottom = cv.height - 100 * devicePixelRatio, H = bottom - top;
+  const ch = Math.min(H / PAIRS.rows, (cv.width - 460) / PAIRS.cols / 0.8), cw = ch * 0.8;
+  const x0 = cv.width / 2 - cw * PAIRS.cols / 2, y0 = top + (H - ch * PAIRS.rows) / 2;
+  gridView = { x0, y0, cw, ch, cols: PAIRS.cols, rows: PAIRS.rows };
+  const shown = new Map([...(mine?.[3] || []), ...(mine?.[4] || [])]), done = new Set((mine?.[3] || []).map(c => c[0]));
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < PAIRS.cols * PAIRS.rows; i++) {
+    const c = i % PAIRS.cols, r = (i / PAIRS.cols) | 0, x = x0 + c * cw + 5, y = y0 + r * ch + 5, w = cw - 10, h = ch - 10;
+    card(ctx, x + 3, y + 5, w, h, i); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
+    card(ctx, x, y, w, h, i);
+    if (shown.has(i)) {
+      ctx.fillStyle = done.has(i) ? '#d9f2d2' : '#fff7e0'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = done.has(i) ? '#6ddb6d' : '#ffd23f'; ctx.stroke();
+      ctx.globalAlpha = done.has(i) ? 0.6 : 1; ctx.fillStyle = '#fff'; ctx.font = `${Math.round(h * 0.5)}px system-ui`; ctx.fillText(b.ic[shown.get(i)], x + w / 2, y + h / 2 + 2); ctx.globalAlpha = 1;
+    } else {
+      const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#5a4bb5'); g.addColorStop(1, '#3b2f7a');
+      ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#8f80ff'; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.font = `bold ${Math.round(h * 0.35)}px system-ui`; ctx.fillText('?', x + w / 2, y + h / 2 + 2);
+    }
+  }
+  if (countdown(ctx, cv, b.tt)) return;
+  if (mine?.[2]) { ctx.fillStyle = '#8fe39a'; ctx.font = 'bold 20px system-ui'; ctx.fillText(`Achou todos em ${mine[2]} s!`, cv.width / 2, 40 * devicePixelRatio + 10); }
+  const rows = b.p.slice().sort((p, q) => (q[2] ? 1e5 - q[2] : 0) + q[1] - ((p[2] ? 1e5 - p[2] : 0) + p[1])).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[2] ? `✓ ${p[2]}s` : `${p[1]}/10`, p[0] === me]; });
+  scoreboard(ctx, rows, `🃏 Pares · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
+}
+
+// ---------- minigame Troncos rolando ----------
+export function drawLogs(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#16200f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const fr = arenaFrame(cv, snaps, now, LOGS.w, LOGS.h), { b, s, X, Y } = fr;
+  ctx.fillStyle = '#6f9a43'; ctx.fillRect(X(0), Y(0), LOGS.w * s, LOGS.h * s);
+  for (let k = 0; k < 9; k++) { ctx.fillStyle = k % 2 ? 'rgba(90,130,55,.7)' : 'rgba(150,120,70,.3)'; ctx.beginPath(); ctx.ellipse(X((k * 211) % 860 + 20), Y((k * 137) % 520 + 20), (50 + (k % 3) * 20) * s, (28 + (k % 4) * 8) * s, k, 0, Math.PI * 2); ctx.fill(); }
+  const dt = Math.min(0.2, (now - b.at) / 1000), R = LOGS.logR * s;
+  ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(0), LOGS.w * s, LOGS.h * s); ctx.clip();
+  for (const [id, vert, a, bb, pos, v] of b.l) {
+    const p = pos + v * dt, roll = p / 8;
+    const x1 = vert ? X(a) : X(p), y1 = vert ? Y(p) : Y(a), x2 = vert ? X(bb) : X(p), y2 = vert ? Y(p) : Y(bb);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = R * 2; ctx.beginPath(); ctx.moveTo(x1 + 4 * s, y1 + 6 * s); ctx.lineTo(x2 + 4 * s, y2 + 6 * s); ctx.stroke();
+    ctx.strokeStyle = '#7a4a22'; ctx.lineWidth = R * 2; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    // casca: riscos que giram com o rolar
+    ctx.strokeStyle = '#5a3416'; ctx.lineWidth = 2 * s;
+    const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    for (let k = 1; k < len / (18 * s); k++) {
+      const off = Math.sin(roll + k * 1.7) * R * 0.8, cx = x1 + ux * k * 18 * s, cy = y1 + uy * k * 18 * s;
+      ctx.beginPath(); ctx.moveTo(cx - uy * off - ux * 6 * s, cy + ux * off - uy * 6 * s); ctx.lineTo(cx - uy * off + ux * 6 * s, cy + ux * off + uy * 6 * s); ctx.stroke();
+    }
+    for (const [ex, ey] of [[x1, y1], [x2, y2]]) { ctx.beginPath(); ctx.ellipse(ex, ey, R * 0.95, R * 0.95, 0, 0, Math.PI * 2); ctx.fillStyle = '#c99a5b'; ctx.fill(); ctx.strokeStyle = '#8a5a2a'; ctx.beginPath(); ctx.ellipse(ex, ey, R * 0.5, R * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  ctx.restore();
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  for (const p of b.p) {
+    const [x, y] = lerpPos(fr, p), pl = byId.get(p[0]) || { name: '?', color: '#888' };
+    dot(ctx, X(x), Y(y), LOGS.r * s, pl.color, p[0] === me, p[3] ? pl.name : '💫 ' + pl.name, s, !p[3]);
+  }
+  if (!countdown(ctx, cv, b.tt)) {
+    const alive = b.p.filter(p => p[3]).length, mine = b.p.find(p => p[0] === me);
+    ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = mine && !mine[3] ? '#ff8a8e' : '#fff';
+    ctx.fillText(mine && !mine[3] ? `O tronco te pegou · ${alive} ainda de pé` : `${alive} de pé · ${b.tt.toFixed(0)} s`, cv.width / 2, 64);
+  }
+}
+
+// ---------- minigame Infla e para ----------
+function balloonShape(ctx, x, y, R, color) {
+  ctx.beginPath(); ctx.moveTo(x, y + R * 1.15);
+  ctx.bezierCurveTo(x - R * 1.35, y + R * 0.6, x - R * 1.1, y - R * 1.2, x, y - R * 1.1);
+  ctx.bezierCurveTo(x + R * 1.1, y - R * 1.2, x + R * 1.35, y + R * 0.6, x, y + R * 1.15);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x - R * 0.35, y - R * 0.45, R * 0.16, R * 0.3, -0.5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fill();
+}
+export function drawPump(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#1b1530'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), byId = new Map(S.players.map(p => [p.id, p])), mine = b.p.find(p => p[0] === me);
+  const u = Math.min(cv.width, cv.height) / 560, cx = cv.width / 2, cy = cv.height * 0.42;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (mine) {
+    const pl = byId.get(me) || {}, size = mine[3], R = (22 + size * 1.5) * u, wob = mine[2] === 'enche' ? Math.sin(now / 90) * 2 * u : 0;
+    if (mine[2] === 'estourou') { ctx.font = `${Math.round(110 * u)}px system-ui`; ctx.fillStyle = '#fff'; ctx.fillText('💥', cx, cy); }
+    else {
+      ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy + R * 1.15); ctx.quadraticCurveTo(cx + 12 * u, cy + R * 1.15 + 50 * u, cx, cy + R * 1.15 + 90 * u); ctx.stroke();
+      balloonShape(ctx, cx, cy + wob, R, pl.color || '#ff5a5a');
+    }
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(24 * u)}px system-ui`;
+    const st = { enche: `Tamanho ${size}`, parou: `Guardou ${size}!`, estourou: 'Estourou! Esta rodada vale 0' }[mine[2]];
+    ctx.fillText(st, cx, cv.height * 0.12 + 20);
+  }
+  // os outros: só o que fizeram (o tamanho aparece no fim da rodada)
+  const others = b.p.filter(p => p[0] !== me), w = Math.min(110 * u, (cv.width - 260) / Math.max(1, others.length));
+  others.forEach((p, i) => {
+    const pl = byId.get(p[0]) || {}, x = cx - (others.length - 1) * w / 2 + i * w, y = cv.height - 150 * u;
+    if (p[2] === 'estourou') { ctx.font = `${Math.round(30 * u)}px system-ui`; ctx.fillStyle = '#fff'; ctx.fillText('💥', x, y); }
+    else balloonShape(ctx, x, y, (p[2] === 'parou' ? 14 : 11 + Math.sin(now / 120 + i) * 1.5) * u, pl.color || '#888');
+    ctx.fillStyle = '#ddd'; ctx.font = `${Math.round(12 * u)}px system-ui`;
+    ctx.fillText(`${pl.name || '?'}${p[4] != null ? ` · ${p[4]}` : p[2] === 'parou' ? ' · parou' : ''}`, x, y + 30 * u);
+  });
+  if (countdown(ctx, cv, b.tt)) return;
+  ctx.fillStyle = '#ffd23f'; ctx.font = `bold ${Math.round(18 * u)}px system-ui`;
+  ctx.fillText(b.ph === 'mostra' ? `O limite era ${b.lim}` : `Rodada ${b.ri} de ${b.nr} · ${b.left.toFixed(1)} s`, cx, cv.height * 0.12 - 8);
+  const rows = b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[1], p[0] === me]; });
+  scoreboard(ctx, rows, '🎈 Total');
+}
+
+// ---------- minigame Labirinto ----------
+let mazeCache = { sd: null, walls: null };
+const mazeXY = cell => [((cell % MAZE.cols) + 0.5) * MAZE.cell, (((cell / MAZE.cols) | 0) + 0.5) * MAZE.cell];
+export const mazeCellXY = mazeXY;
+// a largada fica no canto de cima à esquerda, onde mora o placar: em tela larga o labirinto abre espaço para ele
+function mazeFit(cv, W, H) {
+  const left = cv.width > 760 ? 214 : 20, top = 50, bottom = 90;
+  const s = Math.min((cv.width - left - 20) / W, (cv.height - top - bottom) / H);
+  return { s, ox: left + (cv.width - left - 20 - W * s) / 2, oy: top + (cv.height - top - bottom - H * s) / 2 };
+}
+export function drawMaze(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#132016'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), a = snaps.length > 1 ? snaps.at(-2) : b;
+  if (mazeCache.sd !== b.sd) mazeCache = { sd: b.sd, walls: makeMaze(b.sd) };
+  const W = MAZE.cols * MAZE.cell, H = MAZE.rows * MAZE.cell, v = mazeFit(cv, W, H), { s } = v, X = x => v.ox + x * s, Y = y => v.oy + y * s;
+  arenaView = v; bombView = null;
+  ctx.fillStyle = '#c9b48a'; ctx.fillRect(X(0), Y(0), W * s, H * s);
+  // cerca viva: linhas grossas de pontas redondas, com folhinhas
+  ctx.lineCap = 'round'; ctx.strokeStyle = '#2f6b2a'; ctx.lineWidth = 10 * s;
+  const C = MAZE.cell, walls = mazeCache.walls;
+  ctx.beginPath();
+  for (let i = 0; i < walls.length; i++) {
+    const x = (i % MAZE.cols) * C, y = ((i / MAZE.cols) | 0) * C, w = walls[i];
+    if (w & 1) { ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x + C), Y(y)); }
+    if (w & 8) { ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(x), Y(y + C)); }
+    if ((w & 2) && i % MAZE.cols === MAZE.cols - 1) { ctx.moveTo(X(x + C), Y(y)); ctx.lineTo(X(x + C), Y(y + C)); }
+    if ((w & 4) && ((i / MAZE.cols) | 0) === MAZE.rows - 1) { ctx.moveTo(X(x), Y(y + C)); ctx.lineTo(X(x + C), Y(y + C)); }
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#4f9a3f'; ctx.lineWidth = 5 * s; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.round(30 * s)}px system-ui`; ctx.fillStyle = '#fff';
+  const [ex, ey] = mazeXY(MAZE.cols * MAZE.rows - 1); ctx.fillText('🏁', X(ex), Y(ey));
+  const byId = new Map(S.players.map(p => [p.id, p])), prev = new Map(a.p.map(p => [p[0], p[1]])), f = Math.min(1, (now - b.at) / 130);
+  for (const p of b.p.slice().sort(q => (q[0] === me ? 1 : -1))) {
+    const pl = byId.get(p[0]) || { name: '?', color: '#888' }, [x1, y1] = mazeXY(prev.get(p[0]) ?? p[1]), [x2, y2] = mazeXY(p[1]);
+    const near = Math.abs(x1 - x2) + Math.abs(y1 - y2) <= C;
+    const x = near ? x1 + (x2 - x1) * f : x2, y = near ? y1 + (y2 - y1) * f : y2;
+    ctx.globalAlpha = p[0] === me ? 1 : 0.55;
+    dot(ctx, X(x), Y(y), 13 * s, pl.color, p[0] === me, p[0] === me ? pl.name : '', s);
+    ctx.globalAlpha = 1;
+  }
+  if (countdown(ctx, cv, b.tt)) return;
+  const rows = b.p.slice().sort((p, q) => (q[2] ? 1e5 - q[2] : -q[3]) - (p[2] ? 1e5 - p[2] : -p[3])).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[2] ? `🏁 ${p[2]}s` : `faltam ${p[3]}`, p[0] === me]; });
+  scoreboard(ctx, rows, `🌿 Labirinto · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
+}
+
+// ---------- minigame Ache o intruso ----------
+export function drawOdd(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#20182e'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), [cols, rows, base, odd, at] = b.g, mine = b.p.find(p => p[0] === me), byId = new Map(S.players.map(p => [p.id, p]));
+  const top = 80 * devicePixelRatio, bottom = cv.height - 100 * devicePixelRatio, H = bottom - top;
+  const cs = Math.min(H / rows, (cv.width - 420) / cols), x0 = cv.width / 2 - cs * cols / 2, y0 = top + (H - cs * rows) / 2;
+  gridView = { x0, y0, cw: cs, ch: cs, cols, rows };
+  if (countdown(ctx, cv, b.tt)) return;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < cols * rows; i++) {
+    const c = i % cols, r = (i / cols) | 0, x = x0 + c * cs, y = y0 + r * cs;
+    card(ctx, x + 4, y + 4, cs - 8, cs - 8, i + b.qi * 31); ctx.fillStyle = b.ph === 'mostra' && i === at ? '#ffd23f' : 'rgba(255,255,255,.07)'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `${Math.round(cs * 0.6)}px system-ui`;
+    ctx.fillText(i === at ? odd : base, x + cs / 2, y + cs / 2 + 2);
+  }
+  const msg = mine?.[2] ? '✅ Achou!' : mine?.[3] ? '❌ Esse é igual! Espere…' : b.ph === 'mostra' ? '⌛ Era esse' : `Ache o diferente · ${b.left.toFixed(1)} s`;
+  ctx.fillStyle = mine?.[2] ? '#8fe39a' : mine?.[3] ? '#ff8a8e' : '#fff'; ctx.font = 'bold 18px system-ui';
+  ctx.fillText(`Rodada ${b.qi} de ${b.nq} · ${msg}`, cv.width / 2, 40 * devicePixelRatio + 16);
+  const rws = b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', `${p[2] ? '✓ ' : ''}${p[1]}`, p[0] === me]; });
+  scoreboard(ctx, rws, '🔎 Pontos');
 }

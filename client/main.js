@@ -4,12 +4,14 @@ import { SPACE, getBoard, BOARDS } from '/shared/board.js';
 import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld,
   drawBeat, beatReset, beatOnSnap, beatTry, beatCursor, drawSpot, drawSeq,
   drawStage, stageReset, stageTry, stageLaneAt, drawFloe, drawCount,
-  drawPaint, drawSafe, drawBalloons, balloonReset, balloonTry, drawTrail, drawQuiz, drawStumps } from './draw.js';
+  drawPaint, drawSafe, drawBalloons, balloonReset, balloonTry, drawTrail, drawQuiz, drawStumps,
+  drawPairs, drawLogs, drawPump, drawMaze, drawOdd, gridHit, mazeCellXY } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina', 'holofotes', 'banquisa', 'tinta', 'tocos']);
+const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina', 'holofotes', 'banquisa', 'tinta', 'tocos', 'troncos', 'labirinto']);
+const GRID_MG = { memoria: 'flip', intruso: 'pick' };
 const NUM_MG = new Set(['cofre', 'conta']);
 const TRAIL_DIR = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 const DASH_MG = new Set(['colina', 'banquisa']);
@@ -32,6 +34,11 @@ const HINTS = {
   rastro: 'Vire com <b>WASD</b>/<b>setas</b> (ou deslize o dedo). Não bata em parede nem em rastro! 3 baterias.',
   conta: 'Resposta e <b>Enter</b>:',
   tocos: '<b>WASD</b>/<b>setas</b> (ou segure o mouse/dedo). Quando a música parar, corra para um toco livre!',
+  memoria: 'Clique em duas cartas: iguais ficam abertas. Ache todos os pares!',
+  troncos: '<b>WASD</b>/<b>setas</b> (ou segure o mouse/dedo). Desvie dos troncos rolando!',
+  infla: '<b>Espaço</b> (ou o botão) enche; <b>Enter</b> (ou Parar) guarda. Passou do limite, estoura!',
+  labirinto: 'Segure <b>setas</b>/<b>WASD</b> (ou o mouse/dedo) para andar. Primeiro na 🏁 vence!',
+  intruso: 'Clique no desenho diferente antes dos outros!',
   contagem: 'Conte só o bicho pedido: <b>Espaço</b> ou <b>+1</b> soma, <b>↓</b> ou <b>−1</b> desfaz.',
 };
 let cofreFocus = false;
@@ -199,6 +206,7 @@ function renderActions() {
     h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : tu.step === 'caminho' ? ' (escolhendo o caminho)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
   } else if (S.phase === 'minigame') h = `<span class="msg">${HINTS[mgId] || ''}</span>` + (mgId === 'sequencia' ? `<span class="seqpad">${SEQ_KEYS.map((d, i) => `<button data-a="seq" data-d="${i}">${d}</button>`).join('')}</span>` : '')
     + (NUM_MG.has(mgId) ? '<span class="seqpad"><input id="cofreIn" type="number" inputmode="numeric" placeholder="' + (mgId === 'conta' ? '?' : '1–100') + '" style="width:110px;font-size:22px;text-align:center"><button class="primary" data-a="cofre">' + (mgId === 'conta' ? 'Responder' : 'Tentar') + '</button></span>' : '')
+    + (mgId === 'infla' ? '<span class="seqpad"><button class="primary" data-a="pump">🎈 Encher</button><button data-a="pstop">✋ Parar</button></span>' : '')
     + (mgId === 'contagem' ? '<span class="seqpad"><button data-a="cnt" data-d="-1">−1</button><button class="primary" data-a="cnt" data-d="1">+1</button></span>' : '');
   if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
 }
@@ -215,6 +223,8 @@ $('actions').addEventListener('click', e => {
   if (a === 'path') send({ t: 'path', to: +b.dataset.to });
   if (a === 'seq') send({ t: 'mi', k: 'key', d: +b.dataset.d });
   if (a === 'cofre') tryCofre();
+  if (a === 'pump') send({ t: 'mi', k: 'pump' });
+  if (a === 'pstop') send({ t: 'mi', k: 'stop' });
   if (a === 'cnt') send({ t: 'mi', k: 'cnt', d: +b.dataset.d });
   if (a === 'item') { const k = b.dataset.k; if (ITEMS[k].target) { picking = k; renderActions(); } else send({ t: 'item', k }); }
   if (a === 'target') { send({ t: 'item', k: picking, target: b.dataset.id }); picking = null; }
@@ -277,7 +287,8 @@ function sendMove() {
   for (const k of keys) { const d = MOVE_KEYS[k]; if (d) { x += d[0]; y += d[1]; } }
   if (!x && !y && pointer) {
     const meSnap = snaps.at(-1)?.p.find(p => p[0] === me), w = arenaScreenToWorld(pointer[0], pointer[1]);
-    if (meSnap && w) { const dx = w[0] - meSnap[1], dy = w[1] - meSnap[2], l = Math.hypot(dx, dy); if (l > 12) { x = dx / l; y = dy / l; } }
+    const mp = meSnap && (mgId === 'labirinto' ? mazeCellXY(meSnap[1]) : [meSnap[1], meSnap[2]]);
+    if (mp && w) { const dx = w[0] - mp[0], dy = w[1] - mp[1], l = Math.hypot(dx, dy); if (l > 12) { x = dx / l; y = dy / l; } }
   }
   const key = `${x.toFixed(2)},${y.toFixed(2)}`;
   if (key !== lastMv) { lastMv = key; send({ t: 'mi', k: 'mv', x: +x.toFixed(2), y: +y.toFixed(2) }); }
@@ -296,6 +307,12 @@ addEventListener('keydown', e => {
     if (SEQ_CODE[e.code] != null && !e.repeat) { send({ t: 'mi', k: 'key', d: SEQ_CODE[e.code] }); e.preventDefault(); }
     return;
   }
+  if (S.phase === 'minigame' && mgId === 'infla') {
+    if (e.code === 'Space' && !e.repeat) { send({ t: 'mi', k: 'pump' }); e.preventDefault(); }
+    if (e.code === 'Enter' || e.code === 'KeyS') { send({ t: 'mi', k: 'stop' }); e.preventDefault(); }
+    return;
+  }
+  if (S.phase === 'minigame' && GRID_MG[mgId]) return;
   if (S.phase === 'minigame' && mgId === 'rastro') {
     if (TRAIL_DIR[e.code] != null) { e.preventDefault(); if (!e.repeat) send({ t: 'mi', k: 'dir', d: TRAIL_DIR[e.code] }); }
     return;
@@ -339,6 +356,8 @@ $('view').addEventListener('pointerdown', e => {
   if (mgId === 'palco') { const l = stageLaneAt(toCanvas(e)[0]); if (l >= 0) { const m = stageTry(l, performance.now(), snaps); if (m) send(m); } return; }
   if (mgId === 'baloes') { const p = toCanvas(e); const m = balloonTry(p[0], p[1], performance.now(), snaps); if (m) send(m); return; }
   if (mgId === 'rastro') { swipe = toCanvas(e); return; }
+  if (GRID_MG[mgId]) { const i = gridHit(...toCanvas(e)); if (i >= 0) send({ t: 'mi', k: GRID_MG[mgId], i }); return; }
+  if (mgId === 'infla') { send({ t: 'mi', k: 'pump' }); return; }
   if (mgId === 'sequencia' || mgId === 'contagem' || NUM_MG.has(mgId)) return;
   if (ARENA_MG.has(mgId) || mgId === 'kart') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
   else send({ t: 'mi', k: 'jump' });
@@ -385,7 +404,8 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
-    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill, ritmo: drawBeat, holofotes: drawSpot, sequencia: drawSeq, palco: drawStage, banquisa: drawFloe, contagem: drawCount, tinta: drawPaint, cofre: drawSafe, baloes: drawBalloons, rastro: drawTrail, conta: drawQuiz, tocos: drawStumps }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
+    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill, ritmo: drawBeat, holofotes: drawSpot, sequencia: drawSeq, palco: drawStage, banquisa: drawFloe, contagem: drawCount, tinta: drawPaint, cofre: drawSafe, baloes: drawBalloons, rastro: drawTrail, conta: drawQuiz, tocos: drawStumps,
+      memoria: drawPairs, troncos: drawLogs, infla: drawPump, labirinto: drawMaze, intruso: drawOdd }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
     else drawBoard(ctx, cv, S, me, now, dt, fx, S.turn?.pid === me && S.turn.step === 'caminho' ? S.turn.options : null);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);
