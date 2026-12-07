@@ -291,7 +291,7 @@ export class Room {
       const p = this.players.get(id);
       if (!p?.bot) continue;
       const m = this.mg.bot(run, id, this.botMem.get(id));
-      if (m) this.mg.input(run, id, m);
+      for (const x of [].concat(m || [])) this.mg.input(run, id, x);
     }
     this.mg.step(run, dt);
     if (this.mgMaxSec && run.t >= this.mgMaxSec) run.over = true;

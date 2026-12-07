@@ -1,11 +1,20 @@
 // Cliente: rede, lobby, painéis e o laço de desenho.
 import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
 import { SPACES, SPACE, distance, arrowTo } from '/shared/board.js';
-import { camera, drawBoard, drawRun, drawBomb, bombScreenToWorld, drawKart, kartScreenToWorld } from './draw.js';
+import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina']);
+const HINTS = {
+  bomba: '<b>WASD</b> ou <b>setas</b> para andar (ou segure o mouse/dedo). Encoste em alguém para passar a 💣!',
+  chao: '<b>WASD</b> ou <b>setas</b> (ou segure o mouse/dedo). Pisou, rachou; pisou de novo, caiu. Não fique parado!',
+  estrelas: '<b>WASD</b> ou <b>setas</b> (ou segure o mouse/dedo). Junte estrelas e fuja das sombras!',
+  colina: '<b>WASD</b>/<b>setas</b> andam, <b>Espaço</b> (ou dois toques) dá um tranco. Fique sozinho no círculo!',
+  kart: '<b>↑</b> acelera, <b>↓</b> freia, <b>← →</b> vira (ou segure o mouse/dedo para onde quer ir). 4 voltas!',
+  corredor: '<b>Espaço</b>, <b>↑</b>, clique ou toque para pular!',
+};
 let mgId = null, ws, me = null, S = null, roomCode = '', deadline = 0, snaps = [], picking = null, lastActions = '';
 const fx = { dice: null, floats: [] };
 
@@ -158,10 +167,7 @@ function renderActions() {
   } else if (S.phase === 'tabuleiro' && tu) {
     const sp = SPACES[meP().pos];
     h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : tu.step === 'caminho' ? ' (escolhendo o caminho)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
-  } else if (S.phase === 'minigame') h = mgId === 'bomba'
-    ? '<span class="msg"><b>WASD</b> ou <b>setas</b> para andar (ou segure o mouse/dedo). Encoste em alguém para passar a 💣!</span>'
-    : mgId === 'kart' ? '<span class="msg"><b>↑</b> acelera, <b>↓</b> freia, <b>← →</b> vira (ou segure o mouse/dedo para onde quer ir). 4 voltas!</span>'
-    : '<span class="msg"><b>Espaço</b>, <b>↑</b>, clique ou toque para pular!</span>';
+  } else if (S.phase === 'minigame') h = `<span class="msg">${HINTS[mgId] || ''}</span>`;
   if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
 }
 
@@ -205,7 +211,7 @@ function renderOverlay() {
 
 // ---------- entrada ----------
 const keys = new Set();
-let lastMv = '', pointer = null;
+let lastMv = '', pointer = null, lastTap = 0;
 const MOVE_KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 // Racha de carrinhos: virar/acelerar pelas teclas, ou um ponto-alvo pelo mouse/dedo
 function sendDrive() {
@@ -223,11 +229,11 @@ function sendDrive() {
 function sendMove() {
   if (S?.phase !== 'minigame') return;
   if (mgId === 'kart') return sendDrive();
-  if (mgId !== 'bomba') return;
+  if (!ARENA_MG.has(mgId)) return;
   let x = 0, y = 0;
   for (const k of keys) { const d = MOVE_KEYS[k]; if (d) { x += d[0]; y += d[1]; } }
   if (!x && !y && pointer) {
-    const meSnap = snaps.at(-1)?.p.find(p => p[0] === me), w = bombScreenToWorld(pointer[0], pointer[1]);
+    const meSnap = snaps.at(-1)?.p.find(p => p[0] === me), w = arenaScreenToWorld(pointer[0], pointer[1]);
     if (meSnap && w) { const dx = w[0] - meSnap[1], dy = w[1] - meSnap[2], l = Math.hypot(dx, dy); if (l > 12) { x = dx / l; y = dy / l; } }
   }
   const key = `${x.toFixed(2)},${y.toFixed(2)}`;
@@ -242,8 +248,9 @@ addEventListener('keydown', e => {
   if (S.turn?.pid === me && S.turn.step === 'caminho' && /^Digit[1-9]$/.test(e.code)) {
     const o = S.turn.options[+e.code.slice(5) - 1]; if (o != null) send({ t: 'path', to: o }); return;
   }
-  if (S.phase === 'minigame' && (mgId === 'bomba' || mgId === 'kart')) {
+  if (S.phase === 'minigame' && (ARENA_MG.has(mgId) || mgId === 'kart')) {
     if (MOVE_KEYS[e.code]) { keys.add(e.code); sendMove(); e.preventDefault(); }
+    if (e.code === 'Space' && mgId === 'colina' && !e.repeat) { send({ t: 'mi', k: 'dash' }); e.preventDefault(); }
     return;
   }
   if (e.code === 'Space' || e.key === 'ArrowUp' || e.code === 'KeyW') {
@@ -256,7 +263,9 @@ addEventListener('blur', () => { keys.clear(); pointer = null; sendMove(); });
 const toCanvas = e => { const r = $('view').getBoundingClientRect(); return [(e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio]; };
 $('view').addEventListener('pointerdown', e => {
   if (S?.phase !== 'minigame') return;
-  if (mgId === 'bomba' || mgId === 'kart') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
+  if (mgId === 'colina' && e.timeStamp - lastTap < 300) send({ t: 'mi', k: 'dash' });
+  lastTap = e.timeStamp;
+  if (ARENA_MG.has(mgId) || mgId === 'kart') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
   else send({ t: 'mi', k: 'jump' });
 });
 $('view').addEventListener('pointermove', e => { if (pointer) pointer = toCanvas(e); });
@@ -292,7 +301,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
-    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
+    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
     else drawBoard(ctx, cv, S, me, now, dt, fx, S.turn?.pid === me && S.turn.step === 'caminho' ? S.turn.options : null);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);

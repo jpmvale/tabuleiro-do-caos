@@ -47,22 +47,30 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 
 ## Minigames
 
-- **Bomba-relógio**: arena vista de cima com pilares. Alguém começa com a bomba; encostar em outro passa
-  a bomba (quem acabou de passar não recebe de volta na hora). Quando o pavio acaba, quem estiver com ela
-  explode e sai, e uma bomba nova vai para alguém ao acaso. O último de pé vence. Ande com WASD, setas ou
-  segurando o mouse/dedo na direção. O pavio se ajusta ao número de jogadores para a partida ficar perto de 80 s.
-- **Racha de carrinhos**: corrida vista de cima numa pista fechada, 4 voltas. ↑ acelera, ↓ freia, ← → vira
-  (ou segure o mouse/dedo para onde quer ir). Fora do asfalto o carrinho atola na grama. A corrida acaba
-  12 s depois do primeiro chegar; quem não chegou fica pela distância percorrida.
+Um por rodada, sorteado sem repetir o anterior. Todos de 30 a 90 s, para 3 a 10 pessoas, com bots.
+
 - **Corredor**: cada um na sua raia, os mesmos obstáculos para todos, cada vez mais rápido. Pule com
-  Espaço, ↑, clique ou toque. O último de pé vence (até 75 s; quem ainda estiver vivo empata em 1º).
+  Espaço, ↑, clique ou toque. O último de pé vence.
+- **Bomba-relógio**: arena com pilares. Encostar em alguém passa a bomba; quem estiver com ela quando o
+  pavio acaba explode e sai. O último de pé vence.
+- **Racha de carrinhos**: corrida vista de cima, 4 voltas, grama que atola. ↑ acelera, ↓ freia, ← → vira
+  (ou segure o mouse/dedo para onde quer ir). Acaba 12 s depois do primeiro chegar.
+- **Chão que cai**: ladrilhos de gelo fino. Pisou, rachou; pisou de novo num rachado, caiu. Parado também
+  cai, e depois de 25 s o chão começa a desabar sozinho. O último de pé vence.
+- **Chuva de estrelas**: 40 s juntando estrelas (a dourada vale 3). Sombras avisam onde vai cair bomba:
+  quem estiver embaixo fica tonto e perde 2.
+- **Rei da colina**: 45 s. Ficar sozinho no círculo dourado soma pontos; dividido, quase nada. O círculo
+  troca de lugar (o próximo aparece tracejado). Espaço (ou dois toques) dá um tranco que empurra.
+
+Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 
 ## Arquitetura
 
 - `shared/constants.js` regras (estrelas, baú, dado, itens, prêmios, tempos)
 - `shared/board.js` o tabuleiro (grafo de casas montado a partir de pontos fixos e trilhas), distâncias, caminho até o baú e sorteio do baú
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
-- `shared/corredor.js` + `shared/corredor-bot.js` Corredor; `shared/bomba.js` Bomba-relógio; `shared/kart.js` Racha de carrinhos (determinísticos pela semente)
+- `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`: um arquivo por minigame,
+  determinístico pela semente; `shared/arena.js` o que as arenas vistas de cima têm em comum
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)
 - `client/main.js` rede, lobby, painéis e entrada; `client/draw.js` desenho do tabuleiro e do minigame

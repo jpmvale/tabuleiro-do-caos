@@ -138,5 +138,39 @@ import('../shared/bomba.js').then(({ createBomb, stepBomb, bombInput, bombRankin
   kartInput(run, 'a', { s: 0, a: -1 });
   for (let i = 0; i < 300; i++) stepKart(run, 1 / 30);
   assert.ok(run.players.get('a').lap <= -1, 'ré não conta volta');
+  return import('../shared/minigames.js');
+}).then(({ MINIGAMES, MINIGAME_IDS }) => {
+  // todos os minigames, pelo registro: terminam no tempo, classificam todo mundo e aceitam bots
+  assert.ok(MINIGAME_IDS.length >= 6, `minigames: ${MINIGAME_IDS.join(', ')}`);
+  for (const id of MINIGAME_IDS) {
+    const mg = MINIGAMES[id];
+    for (const n of [3, 10]) {
+      let sum = 0;
+      for (let k = 0; k < 6; k++) {
+        const ids = Array.from({ length: n }, (_, i) => String(i));
+        const run = mg.create(ids, k * 17 + n, {});
+        const mems = new Map(ids.map(i => [i, { skill: 1 }]));
+        while (!run.over && run.t < 120) {
+          for (const i of ids) for (const m of [].concat(mg.bot(run, i, mems.get(i)) || [])) mg.input(run, i, m);
+          mg.step(run, 1 / 30);
+        }
+        assert.ok(run.over, `${id} termina`);
+        const r = mg.ranking(run);
+        assert.equal(r.length, n, `${id} classifica todos`);
+        assert.equal(r[0].place, 1);
+        JSON.stringify(mg.snap(run)); // a foto sai em JSON
+        sum += run.t;
+      }
+      console.log(`${id} com ${n}: ${(sum / 6).toFixed(1)} s`);
+      assert.ok(sum / 6 <= 95, `${id} dentro do tempo`);
+    }
+  }
+  // entrada inválida não quebra nada
+  for (const id of MINIGAME_IDS) {
+    const run = MINIGAMES[id].create(['a', 'b'], 1, {});
+    for (const m of [{}, { k: 'mv', x: 'x', y: null }, { k: 'drv', s: 99, a: -99 }, { k: 'dash' }, { k: 'jump' }]) MINIGAMES[id].input(run, 'a', m);
+    MINIGAMES[id].input(run, 'zzz', { k: 'mv', x: 1, y: 1 });
+    for (let i = 0; i < 200; i++) MINIGAMES[id].step(run, 1 / 30);
+  }
   console.log('regras ok');
 });
