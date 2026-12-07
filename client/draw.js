@@ -15,6 +15,8 @@ import { STAGE, LANE_KEYS, LANE_COLORS } from '/shared/palco.js';
 import { FLOE, floeShape, floeOutline } from '/shared/banquisa.js';
 import { COUNT } from '/shared/contagem.js';
 import { PAINT } from '/shared/tinta.js';
+import { TRAIL } from '/shared/rastro.js';
+import { STUMP, stumpShape } from '/shared/tocos.js';
 import { BALLOON, balloonAt } from '/shared/baloes.js';
 
 const ICON = { item: '🎁', sorte: '?', inicio: '★' };
@@ -978,4 +980,111 @@ export function drawBalloons(ctx, cv, S, me, snaps, now) {
     const rows = b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[1], p[0] === me]; });
     scoreboard(ctx, rows, `🎈 Pontos · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
   }
+}
+
+// ---------- minigame Rastro ----------
+export function drawTrail(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#07070d'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), W = TRAIL.cols * TRAIL.cell, H = TRAIL.rows * TRAIL.cell, v = fit(cv, W, H, 20), { s } = v, X = x => v.ox + x * s, Y = y => v.oy + y * s;
+  arenaView = v; bombView = null;
+  ctx.fillStyle = '#10111c'; ctx.fillRect(X(0), Y(0), W * s, H * s);
+  ctx.strokeStyle = 'rgba(120,140,255,.07)'; ctx.lineWidth = 1;
+  for (let c = 0; c <= TRAIL.cols; c += 2) { ctx.beginPath(); ctx.moveTo(X(c * TRAIL.cell), Y(0)); ctx.lineTo(X(c * TRAIL.cell), Y(H)); ctx.stroke(); }
+  for (let r = 0; r <= TRAIL.rows; r += 2) { ctx.beginPath(); ctx.moveTo(X(0), Y(r * TRAIL.cell)); ctx.lineTo(X(W), Y(r * TRAIL.cell)); ctx.stroke(); }
+  const byId = new Map(S.players.map(p => [p.id, p])), colorOf = new Map(b.p.map(p => [p[3], (byId.get(p[0]) || {}).color || '#888']));
+  const aliveN = new Set(b.p.filter(p => p[4]).map(p => p[3])), C = TRAIL.cell * s;
+  for (let i = 0; i < b.g.length; i++) {
+    const ch = b.g[i]; if (ch === '.') continue;
+    const n = parseInt(ch, 36), c = i % TRAIL.cols, r = (i / TRAIL.cols) | 0;
+    ctx.globalAlpha = aliveN.has(n) ? 1 : 0.35; ctx.fillStyle = colorOf.get(n) || '#888';
+    ctx.fillRect(X(c * TRAIL.cell) + 1, Y(r * TRAIL.cell) + 1, C - 2, C - 2);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#6b74ff'; ctx.lineWidth = 3; ctx.strokeRect(X(0), Y(0), W * s, H * s);
+  for (const p of b.p) {
+    const pl = byId.get(p[0]) || { name: '?', color: '#888' }, x = X((p[1] + 0.5) * TRAIL.cell), y = Y((p[2] + 0.5) * TRAIL.cell);
+    ctx.globalAlpha = p[4] ? 1 : 0.4;
+    ctx.beginPath(); ctx.arc(x, y, C * 0.85, 0, Math.PI * 2); ctx.fillStyle = pl.color; ctx.fill();
+    ctx.lineWidth = (p[0] === me ? 3 : 1.5) * s; ctx.strokeStyle = p[0] === me ? '#fff' : '#000'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(12 * s)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(p[4] ? pl.name : '💥', x, y - C * 1.6);
+    ctx.globalAlpha = 1;
+  }
+  if (countdown(ctx, cv, b.tt)) return;
+  const mine = b.p.find(p => p[0] === me), alive = b.p.filter(p => p[4]).length;
+  ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = b.pz ? '#ffd23f' : mine && !mine[4] ? '#ff8a8e' : '#fff';
+  ctx.fillText(b.pz ? (b.h < b.nh ? `Fim da bateria ${b.h}! A próxima já vem…` : 'Fim!') : `Bateria ${b.h} de ${b.nh} · ${alive} riscando${mine && !mine[4] ? ' · você bateu' : ''}`, cv.width / 2, 64);
+  const rows = b.p.slice().sort((p, q) => q[6] - p[6]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[6], p[0] === me]; });
+  scoreboard(ctx, rows, '🏁 Pontos');
+}
+
+// ---------- minigame Conta rápida ----------
+export function drawQuiz(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#132024'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), u = Math.min(cv.width, cv.height) / 560, cx = cv.width / 2, cy = cv.height / 2 - 30 * u;
+  // lousa
+  ctx.fillStyle = '#5a3d22'; roundRect(ctx, cx - 300 * u, cy - 140 * u, 600 * u, 260 * u, 16 * u); ctx.fill();
+  ctx.fillStyle = '#1f3b2e'; roundRect(ctx, cx - 284 * u, cy - 124 * u, 568 * u, 228 * u, 10 * u); ctx.fill();
+  if (countdown(ctx, cv, b.tt)) return;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = `${Math.round(18 * u)}px system-ui`;
+  ctx.fillText(`Conta ${b.qi} de ${b.nq}`, cx, cy - 95 * u);
+  ctx.fillStyle = '#f4f1e8'; ctx.font = `bold ${Math.round(64 * u)}px system-ui`;
+  ctx.fillText(b.ph === 'resposta' ? `${b.q} = ${b.a}` : `${b.q} = ?`, cx, cy - 15 * u);
+  const mine = b.p.find(p => p[0] === me);
+  if (b.ph === 'pergunta') {
+    const k = Math.max(0, b.left) / 7;
+    ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(cx - 220 * u, cy + 60 * u, 440 * u, 10 * u);
+    ctx.fillStyle = k > 0.3 ? '#8fe39a' : '#ff6a6e'; ctx.fillRect(cx - 220 * u, cy + 60 * u, 440 * u * k, 10 * u);
+  }
+  if (mine) {
+    const msg = mine[2] ? '✅ Acertou!' : mine[3] ? `❌ ${mine[4]} não é. Espere um instante…` : b.ph === 'resposta' ? '⌛ Acabou o tempo' : 'Digite a resposta e aperte Enter';
+    ctx.fillStyle = mine[2] ? '#8fe39a' : mine[3] ? '#ff8a8e' : '#fff'; ctx.font = `bold ${Math.round(22 * u)}px system-ui`;
+    ctx.fillText(msg, cx, cy + 150 * u);
+  }
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  const rows = b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', `${p[2] ? '✓ ' : ''}${p[1]}`, p[0] === me]; });
+  scoreboard(ctx, rows, '🧮 Pontos');
+}
+
+// ---------- minigame Dança dos tocos ----------
+function stumpPath(ctx, x, y, R, i) {
+  const f = stumpShape(i);
+  ctx.beginPath();
+  for (let k = 0; k <= 24; k++) { const a = (k / 24) * Math.PI * 2, rr = R * f(a); k ? ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.85) : ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.85); }
+  ctx.closePath();
+}
+export function drawStumps(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#16200f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const fr = arenaFrame(cv, snaps, now, STUMP.w, STUMP.h), { b, s, X, Y } = fr;
+  ctx.fillStyle = '#5f8f3a'; ctx.fillRect(X(0), Y(0), STUMP.w * s, STUMP.h * s);
+  // manchas de grama e terra de contorno torto (sempre as mesmas)
+  for (let k = 0; k < 9; k++) { ctx.fillStyle = k % 3 ? 'rgba(70,110,40,.6)' : 'rgba(120,95,55,.35)'; stumpPath(ctx, X(80 + (k * 211) % 760), Y(60 + (k * 137) % 440), (40 + (k % 4) * 18) * s, k + 50); ctx.fill(); }
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  for (const [id, x, y, owner] of b.s) {
+    const R = STUMP.stumpR * s;
+    stumpPath(ctx, X(x), Y(y), R * 1.1, id); ctx.fillStyle = '#5a3a1e'; ctx.fill();
+    stumpPath(ctx, X(x), Y(y), R * 0.95, id); ctx.fillStyle = '#c99a5b'; ctx.fill();
+    ctx.strokeStyle = 'rgba(110,70,30,.6)'; ctx.lineWidth = 1.5 * s;
+    for (const k of [0.65, 0.35]) { stumpPath(ctx, X(x), Y(y), R * k, id + 3); ctx.stroke(); }
+    if (owner) { stumpPath(ctx, X(x), Y(y), R * 1.25, id); ctx.strokeStyle = (byId.get(owner) || {}).color || '#fff'; ctx.lineWidth = 3 * s; ctx.stroke(); }
+  }
+  for (const p of b.p) {
+    if (!p[3]) continue;
+    const [x, y] = p[4] ? [p[1], p[2]] : lerpPos(fr, p), pl = byId.get(p[0]) || { name: '?', color: '#888' };
+    dot(ctx, X(x), Y(y), STUMP.r * s, pl.color, p[0] === me, pl.name + (p[4] ? ' 🪑' : ''), s);
+  }
+  if (b.ph === 'musica') {
+    ctx.font = `${Math.round(26 * s)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let k = 0; k < 6; k++) { const a = now / 700 + k; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(a * 2); ctx.fillText(k % 2 ? '🎵' : '🎶', X(120 + k * 130), Y(40 + Math.sin(a) * 15)); }
+    ctx.globalAlpha = 1;
+  }
+  if (countdown(ctx, cv, b.tt)) return;
+  const mine = b.p.find(p => p[0] === me), alive = b.p.filter(p => p[3]).length;
+  const msg = mine && !mine[3] ? `Você ficou em pé e saiu · ${alive} na roda` : b.ph === 'musica' ? `🎵 Rodada ${b.rd} · a música está tocando… ${alive} na roda` : b.ph === 'corre' ? `A MÚSICA PAROU! Sente num toco! ${b.left.toFixed(1)} s` : 'Quem ficou em pé saiu!';
+  ctx.font = `bold ${b.ph === 'corre' ? 20 : 16}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = b.ph === 'corre' ? '#ffd23f' : mine && !mine[3] ? '#ff8a8e' : '#fff';
+  ctx.fillText(msg, cv.width / 2, 64);
 }

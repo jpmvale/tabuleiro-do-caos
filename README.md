@@ -85,6 +85,13 @@ Um por rodada, sorteado sem repetir o anterior. Todos de 30 a 90 s, para 3 a 10 
   aperte Enter: o cofre diz mais alto ou mais baixo. Mais cofres abertos em 40 s vence.
 - **Balões**: balões sobem balançando; clique ou toque para estourar. Colorido +1, dourado +3, preto 💀 −2.
   Cada balão é de quem clicar primeiro.
+- **Rastro**: cada um é uma risca que não para e deixa rastro; vire com WASD/setas ou deslizando o dedo.
+  Bateu em parede, em rastro ou de frente com alguém, saiu. 3 baterias; em cada uma você ganha um ponto por
+  quem saiu antes (e o último riscando leva mais um).
+- **Conta rápida**: 8 contas de cabeça, cada vez mais difíceis. Digite e Enter: acertou vale 5, mais +3, +2,
+  +1 para os três primeiros; errou tira 1 e trava 1 s.
+- **Dança dos tocos**: anda-se pela clareira enquanto a música toca; quando ela para, aparecem tocos de
+  contorno torto, sempre menos que gente. Quem não sentar sai. Até sobrar um.
 
 Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 
@@ -95,7 +102,7 @@ Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
 - `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`, `ritmo.js`,
   `holofotes.js`, `sequencia.js`, `palco.js`, `banquisa.js`, `contagem.js`,
-  `tinta.js`, `cofre.js`, `baloes.js`: um arquivo por minigame,
+  `tinta.js`, `cofre.js`, `baloes.js`, `rastro.js`, `conta.js`, `tocos.js`: um arquivo por minigame,
   determinístico pela semente; `shared/arena.js` o que as arenas vistas de cima têm em comum
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)

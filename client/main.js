@@ -4,12 +4,14 @@ import { SPACE, getBoard, BOARDS } from '/shared/board.js';
 import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld,
   drawBeat, beatReset, beatOnSnap, beatTry, beatCursor, drawSpot, drawSeq,
   drawStage, stageReset, stageTry, stageLaneAt, drawFloe, drawCount,
-  drawPaint, drawSafe, drawBalloons, balloonReset, balloonTry } from './draw.js';
+  drawPaint, drawSafe, drawBalloons, balloonReset, balloonTry, drawTrail, drawQuiz, drawStumps } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina', 'holofotes', 'banquisa', 'tinta']);
+const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina', 'holofotes', 'banquisa', 'tinta', 'tocos']);
+const NUM_MG = new Set(['cofre', 'conta']);
+const TRAIL_DIR = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 const DASH_MG = new Set(['colina', 'banquisa']);
 const LANE_CODE = { KeyD: 0, Digit1: 0, ArrowLeft: 0, KeyF: 1, Digit2: 1, ArrowDown: 1, KeyJ: 2, Digit3: 2, ArrowUp: 2, KeyK: 3, Digit4: 3, ArrowRight: 3 };
 const HINTS = {
@@ -27,10 +29,13 @@ const HINTS = {
   tinta: '<b>WASD</b> ou <b>setas</b> (ou segure o mouse/dedo). Pinte o chão com a sua cor e pegue os 🪣!',
   cofre: 'Chute de 1 a 100 e aperte <b>Enter</b>:',
   baloes: 'Clique (ou toque) nos balões: colorido <b>+1</b>, dourado <b>+3</b>, o preto 💀 tira <b>2</b>.',
+  rastro: 'Vire com <b>WASD</b>/<b>setas</b> (ou deslize o dedo). Não bata em parede nem em rastro! 3 baterias.',
+  conta: 'Resposta e <b>Enter</b>:',
+  tocos: '<b>WASD</b>/<b>setas</b> (ou segure o mouse/dedo). Quando a música parar, corra para um toco livre!',
   contagem: 'Conte só o bicho pedido: <b>Espaço</b> ou <b>+1</b> soma, <b>↓</b> ou <b>−1</b> desfaz.',
 };
 let cofreFocus = false;
-function tryCofre() { const el = $('cofreIn'); if (!el) return; const v = +el.value; if (v >= 1 && v <= 100) send({ t: 'mi', k: 'g', v }); el.value = ''; el.focus(); }
+function tryCofre() { const el = $('cofreIn'); if (!el) return; const v = +el.value; if (el.value !== '' && Number.isFinite(v)) send({ t: 'mi', k: 'g', v }); el.value = ''; el.focus(); }
 let mgId = null, ws, me = null, S = null, roomCode = '', deadline = 0, snaps = [], picking = null, lastActions = '';
 const fx = { dice: null, floats: [] };
 
@@ -72,7 +77,7 @@ function onMsg(m) {
       break;
     }
     case 'mgstart': snaps = []; mgId = m.id; keys.clear(); lastMv = ''; beatReset(); stageReset(); balloonReset(); cofreFocus = false; break;
-    case 'mg': mgId = m.id; { const at = performance.now(); snaps.push({ ...m, at }); if (m.id === 'ritmo' || m.id === 'palco' || m.id === 'baloes') beatOnSnap(m, at); if (m.id === 'cofre' && !cofreFocus && $('cofreIn') && document.activeElement !== $('chatIn')) { $('cofreIn').focus(); cofreFocus = true; } } if (snaps.length > 30) snaps.shift(); break;
+    case 'mg': mgId = m.id; { const at = performance.now(); snaps.push({ ...m, at }); if (m.id === 'ritmo' || m.id === 'palco' || m.id === 'baloes') beatOnSnap(m, at); if (NUM_MG.has(m.id) && !cofreFocus && $('cofreIn') && document.activeElement !== $('chatIn')) { $('cofreIn').focus(); cofreFocus = true; } } if (snaps.length > 30) snaps.shift(); break;
   }
 }
 
@@ -186,7 +191,7 @@ function renderActions() {
     const sp = SPACES[meP().pos];
     h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : tu.step === 'caminho' ? ' (escolhendo o caminho)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
   } else if (S.phase === 'minigame') h = `<span class="msg">${HINTS[mgId] || ''}</span>` + (mgId === 'sequencia' ? `<span class="seqpad">${SEQ_KEYS.map((d, i) => `<button data-a="seq" data-d="${i}">${d}</button>`).join('')}</span>` : '')
-    + (mgId === 'cofre' ? '<span class="seqpad"><input id="cofreIn" type="number" inputmode="numeric" min="1" max="100" placeholder="1–100" style="width:110px;font-size:22px;text-align:center"><button class="primary" data-a="cofre">Tentar</button></span>' : '')
+    + (NUM_MG.has(mgId) ? '<span class="seqpad"><input id="cofreIn" type="number" inputmode="numeric" placeholder="' + (mgId === 'conta' ? '?' : '1–100') + '" style="width:110px;font-size:22px;text-align:center"><button class="primary" data-a="cofre">' + (mgId === 'conta' ? 'Responder' : 'Tentar') + '</button></span>' : '')
     + (mgId === 'contagem' ? '<span class="seqpad"><button data-a="cnt" data-d="-1">−1</button><button class="primary" data-a="cnt" data-d="1">+1</button></span>' : '');
   if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
 }
@@ -282,7 +287,11 @@ addEventListener('keydown', e => {
     if (SEQ_CODE[e.code] != null && !e.repeat) { send({ t: 'mi', k: 'key', d: SEQ_CODE[e.code] }); e.preventDefault(); }
     return;
   }
-  if (S.phase === 'minigame' && mgId === 'cofre') {
+  if (S.phase === 'minigame' && mgId === 'rastro') {
+    if (TRAIL_DIR[e.code] != null) { e.preventDefault(); if (!e.repeat) send({ t: 'mi', k: 'dir', d: TRAIL_DIR[e.code] }); }
+    return;
+  }
+  if (S.phase === 'minigame' && NUM_MG.has(mgId)) {
     const el = $('cofreIn'), d = /^(Digit|Numpad)(\d)$/.exec(e.code);
     if (el && (d || e.key === 'Enter')) { e.preventDefault(); el.focus(); if (d) el.value += d[2]; else tryCofre(); }
     return;
@@ -320,11 +329,20 @@ $('view').addEventListener('pointerdown', e => {
   if (mgId === 'ritmo') { const p = toCanvas(e); const m = beatTry(p[0], p[1], performance.now(), snaps); if (m) send(m); return; }
   if (mgId === 'palco') { const l = stageLaneAt(toCanvas(e)[0]); if (l >= 0) { const m = stageTry(l, performance.now(), snaps); if (m) send(m); } return; }
   if (mgId === 'baloes') { const p = toCanvas(e); const m = balloonTry(p[0], p[1], performance.now(), snaps); if (m) send(m); return; }
-  if (mgId === 'sequencia' || mgId === 'contagem' || mgId === 'cofre') return;
+  if (mgId === 'rastro') { swipe = toCanvas(e); return; }
+  if (mgId === 'sequencia' || mgId === 'contagem' || NUM_MG.has(mgId)) return;
   if (ARENA_MG.has(mgId) || mgId === 'kart') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
   else send({ t: 'mi', k: 'jump' });
 });
-let mousePos = null;
+let mousePos = null, swipe = null;
+// Rastro: deslizar o dedo (ou arrastar o mouse) vira para o lado do arrasto
+$('view').addEventListener('pointermove', e => {
+  if (!swipe || mgId !== 'rastro') return;
+  const p = toCanvas(e), dx = p[0] - swipe[0], dy = p[1] - swipe[1];
+  if (Math.hypot(dx, dy) < 30 * devicePixelRatio) return;
+  send({ t: 'mi', k: 'dir', d: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0) }); swipe = p;
+});
+addEventListener('pointerup', () => { swipe = null; });
 $('view').addEventListener('pointermove', e => { mousePos = toCanvas(e); if (mgId === 'ritmo') beatCursor(...mousePos); if (pointer) pointer = toCanvas(e); });
 const release = () => { if (pointer) { pointer = null; sendMove(); } };
 $('view').addEventListener('pointerup', release);
@@ -358,7 +376,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
-    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill, ritmo: drawBeat, holofotes: drawSpot, sequencia: drawSeq, palco: drawStage, banquisa: drawFloe, contagem: drawCount, tinta: drawPaint, cofre: drawSafe, baloes: drawBalloons }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
+    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill, ritmo: drawBeat, holofotes: drawSpot, sequencia: drawSeq, palco: drawStage, banquisa: drawFloe, contagem: drawCount, tinta: drawPaint, cofre: drawSafe, baloes: drawBalloons, rastro: drawTrail, conta: drawQuiz, tocos: drawStumps }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
     else drawBoard(ctx, cv, S, me, now, dt, fx, S.turn?.pid === me && S.turn.step === 'caminho' ? S.turn.options : null);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);

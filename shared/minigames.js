@@ -16,6 +16,9 @@ import { COUNT, createCount, stepCount, countInput, countRanking, countBot, coun
 import { PAINT, createPaint, stepPaint, paintInput, paintRanking, paintBot, paintGrid } from './tinta.js';
 import { SAFE, createSafe, stepSafe, safeGuess, safeRanking, safeBot } from './cofre.js';
 import { BALLOON, createBalloon, stepBalloon, balloonPop, balloonRanking, balloonBot, balloonAt } from './baloes.js';
+import { TRAIL, createTrail, stepTrail, trailInput, trailRanking, trailBot, trailGrid } from './rastro.js';
+import { QUIZ, createQuiz, stepQuiz, quizAnswer, quizRanking, quizBot } from './conta.js';
+import { STUMP, createStump, stepStump, stumpInput, stumpRanking, stumpBot } from './tocos.js';
 import { KART, createKart, stepKart, kartInput, kartRanking, kartBot } from './kart.js';
 
 const r = v => Math.round(v);
@@ -223,6 +226,48 @@ export const MINIGAMES = {
       p: [...run.players.values()].map(p => [p.id, p.score, p.pops]),
     }),
     bot: balloonBot,
+  },
+  rastro: {
+    info: TRAIL,
+    create: (ids, seed, opts) => createTrail(ids, seed, opts),
+    step: stepTrail,
+    input: (run, id, m) => { if (m.k === 'dir') trailInput(run, id, m.d); },
+    ranking: trailRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, g: trailGrid(run), h: run.heat, nh: TRAIL.heats, pz: run.pause > 0 ? 1 : 0,
+      p: [...run.players.values()].map(p => [p.id, p.x, p.y, p.n, p.alive ? 1 : 0, p.d, p.pts]),
+    }),
+    bot: trailBot,
+  },
+  conta: {
+    info: QUIZ,
+    create: (ids, seed, opts) => createQuiz(ids, seed, opts),
+    step: stepQuiz,
+    input: (run, id, m) => { if (m.k === 'g') quizAnswer(run, id, m.v); },
+    ranking: quizRanking,
+    // a resposta só vai junto depois que a pergunta fecha
+    snap: run => {
+      const q = run.qs[Math.min(run.qi, run.qs.length - 1)];
+      return {
+        tt: Math.round(run.t * 100) / 100, ph: run.ph, qi: run.qi + 1, nq: run.qs.length, q: q.q,
+        a: run.ph === 'resposta' ? q.a : null, left: Math.round(Math.max(0, run.phT) * 10) / 10,
+        p: [...run.players.values()].map(p => [p.id, p.score, p.ok ? 1 : 0, p.lockT > 0 ? 1 : 0, p.last]),
+      };
+    },
+    bot: quizBot,
+  },
+  tocos: {
+    info: STUMP,
+    create: (ids, seed, opts) => createStump(ids, seed, opts),
+    step: stepStump,
+    input: (run, id, m) => { if (m.k === 'mv') stumpInput(run, id, m.x, m.y); },
+    ranking: stumpRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, ph: run.ph, rd: run.round, left: Math.round(Math.max(0, run.phT) * 10) / 10,
+      s: run.stumps.map(s => [s.id, r(s.x), r(s.y), s.owner]),
+      p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), p.alive ? 1 : 0, p.seat ? 1 : 0]),
+    }),
+    bot: stumpBot,
   },
 };
 export const MINIGAME_IDS = Object.keys(MINIGAMES);
