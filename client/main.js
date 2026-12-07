@@ -1,7 +1,7 @@
 // Cliente: rede, lobby, painéis e o laço de desenho.
 import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
-import { SPACES, SPACE, distance } from '/shared/board.js';
-import { drawBoard, drawRun, drawBomb, bombScreenToWorld, drawKart, kartScreenToWorld } from './draw.js';
+import { SPACES, SPACE, distance, arrowTo } from '/shared/board.js';
+import { camera, drawBoard, drawRun, drawBomb, bombScreenToWorld, drawKart, kartScreenToWorld } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -34,7 +34,7 @@ function onMsg(m) {
     case 'state': {
       const prev = S; S = m; deadline = performance.now() + m.wait * 1000;
       if (S.phase !== 'minigame') snaps = [];
-      if (prev && prev.turn?.pid !== S.turn?.pid && S.turn?.pid === me) beep('vez');
+      if (prev && prev.turn?.pid !== S.turn?.pid) { if (!camera.map) camera.follow(); if (S.turn?.pid === me) beep('vez'); }
       render();
       break;
     }
@@ -108,6 +108,7 @@ function render() {
   if (!S) return;
   $('tRound').textContent = S.round ? `Rodada ${S.round}/${S.rounds}` : `${S.rounds} rodadas`;
   $('tPhase').textContent = PHASE[S.phase] + (S.turn ? ` · vez de ${nameOf(S.turn.pid)}` : '');
+  $('mapBtn').classList.toggle('hidden', S.phase === 'minigame');
   renderPlayers(); renderActions(); renderOverlay();
 }
 
@@ -148,8 +149,8 @@ function renderActions() {
         h += `<button class="primary" data-a="roll">🎲 Rolar o dado (Espaço)</button><span class="msg">Baú a ${distance(p.pos, S.chest)} casas</span>`;
       }
     } else if (tu.step === 'caminho') {
-      h = '<span class="msg">Bifurcação! Por onde?</span>' + tu.options.map(o => `<button class="${SPACES[o].shortcut ? 'danger' : ''}" data-a="path" data-to="${o}">
-        ${SPACES[o].shortcut ? '⚡ Atalho do caos' : '➜ Seguir a trilha'}<small style="display:block;font-size:11px;color:#ccc">baú a ${1 + distance(o, S.chest)} casas${SPACES[o].shortcut ? ' · cheio de casas vermelhas' : ''}</small></button>`).join('');
+      h = '<span class="msg">Cruzamento! Por onde? (teclas 1, 2, 3)</span>' + tu.options.map((o, n) => `<button data-a="path" data-to="${o}">
+        <b>${n + 1}</b> ${arrowTo(p.pos, o)} ${esc(SPACES[o].route || 'trilha')}<small style="display:block;font-size:11px;color:#ccc">baú a ${1 + distance(o, S.chest)} casas</small></button>`).join('');
     } else if (tu.step === 'bau') {
       h = `<span class="msg">Abrir o baú por <b>${STARS.chestCost} ⭐</b>? Você tem ${p.stars}.</span>
         <button class="gold" data-a="buy">🏆 Abrir</button><button data-a="nobuy">Agora não</button>`;
@@ -237,6 +238,10 @@ setInterval(() => { if (pointer) sendMove(); }, 80);
 addEventListener('keydown', e => {
   if (!S || document.activeElement === $('chatIn')) return;
   if (e.key === 'Enter') { $('chatIn').focus(); e.preventDefault(); return; }
+  if (S.phase !== 'minigame' && e.code === 'KeyM') { toggleMap(); return; }
+  if (S.turn?.pid === me && S.turn.step === 'caminho' && /^Digit[1-9]$/.test(e.code)) {
+    const o = S.turn.options[+e.code.slice(5) - 1]; if (o != null) send({ t: 'path', to: o }); return;
+  }
   if (S.phase === 'minigame' && (mgId === 'bomba' || mgId === 'kart')) {
     if (MOVE_KEYS[e.code]) { keys.add(e.code); sendMove(); e.preventDefault(); }
     return;
@@ -260,6 +265,24 @@ $('view').addEventListener('pointerup', release);
 $('view').addEventListener('pointercancel', release);
 $('view').style.touchAction = 'none';
 
+// câmera do tabuleiro: arrastar move, roda aproxima, M ou o botão mostram o mapa inteiro
+let drag = null;
+function toggleMap() { const on = camera.toggleMap(); $('mapBtn').classList.toggle('on', on); }
+$('mapBtn').onclick = toggleMap;
+$('view').addEventListener('pointerdown', e => { if (S && S.phase !== 'minigame') { drag = toCanvas(e); $('view').setPointerCapture(e.pointerId); } });
+$('view').addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = toCanvas(e), dx = p[0] - drag[0], dy = p[1] - drag[1];
+  if (Math.abs(dx) + Math.abs(dy) > 2) { camera.pan(dx, dy); drag = p; $('mapBtn').classList.remove('on'); }
+});
+addEventListener('pointerup', () => { drag = null; });
+$('view').addEventListener('wheel', e => {
+  if (!S || S.phase === 'minigame') return;
+  e.preventDefault();
+  const [x, y] = toCanvas(e);
+  camera.zoomBy(Math.exp(-e.deltaY * 0.0015), x, y); $('mapBtn').classList.remove('on');
+}, { passive: false });
+
 // ---------- laço ----------
 const cv = $('view'), ctx = cv.getContext('2d');
 function resize() { const r = cv.getBoundingClientRect(); cv.width = Math.max(300, r.width * devicePixelRatio); cv.height = Math.max(200, r.height * devicePixelRatio); ctx.setTransform(1, 0, 0, 1, 0, 0); }
@@ -270,7 +293,7 @@ function frame(now) {
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
     if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
-    else drawBoard(ctx, cv, S, me, now, dt, fx);
+    else drawBoard(ctx, cv, S, me, now, dt, fx, S.turn?.pid === me && S.turn.step === 'caminho' ? S.turn.options : null);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);
     $('tTimer').textContent = S.phase !== 'espera' && S.phase !== 'minigame' && left > 0 ? `${Math.ceil(left)}s` : '';

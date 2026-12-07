@@ -165,7 +165,6 @@ export class Room {
     to = +to;
     if (!tu.options.includes(to)) return;
     tu.path = to; tu.options = null;
-    if (SPACES[to].shortcut) this.log(`${p.name} pegou o ⚡ Atalho do caos!`, 'bad');
     tu.step = 'andando'; this.wait = 0;
     this.walkStep();
   }
@@ -380,9 +379,9 @@ export class Room {
       if (this.wait <= 0) this.rollMove(p);
     } else if (tu.step === 'caminho') {
       if (p.bot && this.botT <= 0) {
-        // vai pelo caminho mais curto até o baú; às vezes arrisca o atalho mesmo assim
+        // vai pelo caminho mais curto até o baú; às vezes erra o caminho
         const best = tu.options.slice().sort((a, b) => distance(a, this.chest) - distance(b, this.chest))[0];
-        return this.choosePath(p, Math.random() < 0.15 ? tu.options[1] : best);
+        return this.choosePath(p, Math.random() < 0.15 ? pick(tu.options) : best);
       }
       if (this.wait <= 0) this.choosePath(p, tu.options[0]); // tempo esgotado: segue a trilha
     } else if (tu.step === 'bau') {

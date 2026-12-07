@@ -26,6 +26,9 @@ await page.keyboard.press('Space');
 await page.waitForFunction(() => document.querySelector('#tPhase').textContent.includes('Tabuleiro'), null, { timeout: 20000 });
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${OUT}/3-tabuleiro.png` });
+await page.click('#mapBtn'); await page.waitForTimeout(1200);
+await page.screenshot({ path: `${OUT}/3b-mapa.png` });
+await page.click('#mapBtn');
 // joga a própria vez quando chegar
 const t0 = Date.now();
 while (Date.now() - t0 < 60000) {

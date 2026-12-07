@@ -1,29 +1,48 @@
 // Regras puras: tabuleiro, baú e minigame (sem servidor).
 import assert from 'node:assert/strict';
-import { SPACES, SPACE_COUNT, SPACE, NEXT, FORK, REJOIN, distance, pathTo, pickChest, CHEST_SPOTS } from '../shared/board.js';
+import { SPACES, SPACE, NEXT, EDGES, START, distance, pathTo, pickChest, CHEST_SPOTS, BOARD_W, BOARD_H } from '../shared/board.js';
 import { createRun, stepRun, jump, ranking, rng32, RUN } from '../shared/corredor.js';
 import { botRun } from '../shared/corredor-bot.js';
 import { roll, DICE_MAX, MG_PRIZES, MAX_PLAYERS } from '../shared/constants.js';
 
-// tabuleiro
-assert.ok(SPACES.length > SPACE_COUNT, 'tem atalho');
-assert.equal(SPACES[0].type, 'inicio');
-for (const s of SPACES) assert.ok(SPACE[s.type], `tipo ${s.type}`);
-for (const a of SPACES) for (const n of NEXT[a.i]) {
-  const b = SPACES[n], d = Math.hypot(a.x - b.x, a.y - b.y);
-  assert.ok(d > 40 && d < 90, `casas ${a.i} e ${n} a ${d.toFixed(0)}`);
+// tabuleiro grande, com muitos cruzamentos
+assert.ok(SPACES.length >= 120, `tabuleiro grande (${SPACES.length} casas)`);
+assert.equal(SPACES[START].type, 'inicio');
+const crossings = SPACES.filter(s => NEXT[s.i].length > 1).length;
+assert.ok(crossings >= 10, `muitos cruzamentos (${crossings})`);
+for (const s of SPACES) {
+  assert.ok(SPACE[s.type], `tipo ${s.type}`);
+  assert.ok(NEXT[s.i].length >= 1, `casa ${s.i} sem saída`);
+  assert.ok(s.x > 0 && s.x < BOARD_W && s.y > 0 && s.y < BOARD_H, `casa ${s.i} fora do tabuleiro`);
 }
-// casas não se encostam (nem as do atalho com as do laço)
-for (const a of SPACES) for (const b of SPACES) if (a.i < b.i) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 36, `casas ${a.i} e ${b.i} encostadas`);
-// bifurcação: só a casa FORK tem duas saídas, e o atalho volta para REJOIN mais curto que a trilha
-assert.deepEqual(SPACES.filter(s => NEXT[s.i].length > 1).map(s => s.i), [FORK]);
-assert.ok(distance(NEXT[FORK][1], REJOIN) < distance(NEXT[FORK][0], REJOIN));
-assert.deepEqual(pathTo(FORK - 1, REJOIN + 1).slice(0, 2), [FORK, SPACE_COUNT], 'luz dourada usa o atalho quando compensa');
-// de qualquer casa dá para chegar em qualquer outra
+for (const [a, b] of EDGES) {
+  const d = Math.hypot(SPACES[a].x - SPACES[b].x, SPACES[a].y - SPACES[b].y);
+  assert.ok(d > 50 && d < 110, `casas ${a} e ${b} a ${d.toFixed(0)}`);
+}
+// casas não se encostam
+for (const a of SPACES) for (const b of SPACES) if (a.i < b.i) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 45, `casas ${a.i} e ${b.i} encostadas`);
+// trilhas só se cruzam em casas (nada de linha passando por cima de linha)
+const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+for (let i = 0; i < EDGES.length; i++) for (let j = i + 1; j < EDGES.length; j++) {
+  const [a, b] = EDGES[i], [c, d] = EDGES[j];
+  if (new Set([a, b, c, d]).size < 4) continue;
+  const A = SPACES[a], B = SPACES[b], C = SPACES[c], D = SPACES[d];
+  assert.ok(!(side(A, B, C) !== side(A, B, D) && side(C, D, A) !== side(C, D, B)), `trilhas ${a}-${b} e ${c}-${d} se cruzam fora de casa`);
+}
+// de qualquer casa dá para chegar em qualquer outra, e a luz dourada segue arestas de verdade
 for (const a of SPACES) for (const b of SPACES) assert.ok(Number.isFinite(distance(a.i, b.i)), `${a.i} → ${b.i}`);
-assert.equal(distance(38, 2), 4);
-assert.deepEqual(pathTo(38, 1), [39, 0, 1]);
-assert.ok(!CHEST_SPOTS.includes(0));
+for (let k = 0; k < 300; k++) {
+  const a = Math.floor(Math.random() * SPACES.length), b = Math.floor(Math.random() * SPACES.length);
+  const path = pathTo(a, b);
+  assert.equal(path.length, distance(a, b), 'luz dourada é o menor caminho');
+  let cur = a; for (const n of path) { assert.ok(NEXT[cur].includes(n)); cur = n; }
+}
+for (let i = 0; i < 200; i++) {
+  const a = pickChest(), b = pickChest(Math.random, a);
+  assert.ok(CHEST_SPOTS.includes(b));
+  assert.ok(Math.min(distance(a, b), distance(b, a)) >= 10, 'baú foge para longe');
+}
+assert.ok(!CHEST_SPOTS.includes(START));
 for (let i = 0; i < 200; i++) {
   const a = pickChest(), b = pickChest(Math.random, a);
   assert.ok(CHEST_SPOTS.includes(b));

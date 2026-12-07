@@ -1,5 +1,5 @@
 // Desenho em canvas 2D: o tabuleiro e o minigame Corredor. Nada de rede aqui.
-import { SPACES, SPACE, BOARD_W, BOARD_H, NEXT, SPACE_COUNT, FORK, pathTo } from '/shared/board.js';
+import { SPACES, SPACE, BOARD_W, BOARD_H, NEXT, EDGES, pathTo } from '/shared/board.js';
 import { STARS } from '/shared/constants.js';
 import { RUN } from '/shared/corredor.js';
 import { BOMB } from '/shared/bomba.js';
@@ -18,28 +18,71 @@ function fit(cv, w, h, pad = 30) {
 const tokens = new Map();
 export function tokenXY(id) { return tokens.get(id); }
 
-export function drawBoard(ctx, cv, S, me, now, dt, fx) {
-  const { s, ox, oy } = fit(cv, BOARD_W, BOARD_H);
-  const X = x => ox + x * s, Y = y => oy + y * s;
-  ctx.fillStyle = '#120f1c'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, 50, cv.width / 2, cv.height / 2, Math.max(cv.width, cv.height) * 0.7);
-  g.addColorStop(0, '#2d2150'); g.addColorStop(1, '#120f1c');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+// ---------- câmera do tabuleiro ----------
+// Segue quem está jogando; arrastar move, a roda (ou pinça) aproxima, "mapa" mostra tudo.
+const TOP = 50, BOTTOM = 90;
+const cam = { x: BOARD_W / 2, y: BOARD_H / 2, s: 0, zoom: 1, map: false, free: false, fx: 0, fy: 0, cv: null };
+const fitScale = cv => Math.min((cv.width - 40) / BOARD_W, (cv.height - TOP - BOTTOM) / BOARD_H);
+const nearScale = cv => Math.max(fitScale(cv) * 1.2, 0.95 * devicePixelRatio);
+export const camera = {
+  toggleMap() { cam.map = !cam.map; cam.free = false; return cam.map; },
+  get map() { return cam.map; },
+  follow() { cam.free = false; cam.map = false; },
+  pan(dx, dy) { if (!cam.s) return; cam.free = true; cam.map = false; cam.x -= dx / cam.s; cam.y -= dy / cam.s; },
+  zoomBy(f, sx, sy) {
+    if (!cam.cv) return;
+    const before = toWorld(sx, sy);
+    cam.map = false; cam.zoom = Math.max(0.3, Math.min(2.2, cam.zoom * f));
+    const s = Math.max(fitScale(cam.cv), nearScale(cam.cv) * cam.zoom);
+    cam.s = s;
+    // mantém o ponto sob o mouse no lugar
+    cam.free = true; cam.x = before[0] - (sx - cam.cv.width / 2) / s; cam.y = before[1] - (sy - (TOP + (cam.cv.height - TOP - BOTTOM) / 2)) / s;
+  },
+};
+function toWorld(sx, sy) { const cv = cam.cv; return [cam.x + (sx - cv.width / 2) / cam.s, cam.y + (sy - (TOP + (cv.height - TOP - BOTTOM) / 2)) / cam.s]; }
 
-  // trilha
+export function drawBoard(ctx, cv, S, me, now, dt, fx, choice) {
+  cam.cv = cv;
+  // alvo da câmera
+  const focusId = S.turn?.pid || me;
+  const ft = tokens.get(focusId);
+  const fit = fitScale(cv);
+  const wantS = cam.map || S.phase === 'espera' ? fit : Math.max(fit, nearScale(cv) * cam.zoom);
+  let tx = cam.x, ty = cam.y;
+  if (cam.map || S.phase === 'espera') { tx = BOARD_W / 2; ty = BOARD_H / 2; }
+  else if (!cam.free && ft) { tx = ft.x; ty = ft.y; }
+  const k0 = 1 - Math.exp(-dt * 5);
+  if (!cam.s) { cam.s = wantS; cam.x = tx; cam.y = ty; }
+  cam.s += (wantS - cam.s) * k0; cam.x += (tx - cam.x) * k0; cam.y += (ty - cam.y) * k0;
+  // não deixa a câmera sair muito do tabuleiro
+  const hw = (cv.width / 2) / cam.s, hh = ((cv.height - TOP - BOTTOM) / 2) / cam.s;
+  cam.x = hw * 2 >= BOARD_W ? BOARD_W / 2 : Math.max(hw - 40, Math.min(BOARD_W - hw + 40, cam.x));
+  cam.y = hh * 2 >= BOARD_H ? BOARD_H / 2 : Math.max(hh - 40, Math.min(BOARD_H - hh + 40, cam.y));
+  const s = cam.s, cy0 = TOP + (cv.height - TOP - BOTTOM) / 2;
+  const X = x => cv.width / 2 + (x - cam.x) * s, Y = y => cy0 + (y - cam.y) * s;
+
+  ctx.fillStyle = '#120f1c'; ctx.fillRect(0, 0, cv.width, cv.height);
+  // chão do tabuleiro
+  const g = ctx.createRadialGradient(X(BOARD_W / 2), Y(BOARD_H / 2), 50 * s, X(BOARD_W / 2), Y(BOARD_H / 2), BOARD_W * 0.7 * s);
+  g.addColorStop(0, '#30245a'); g.addColorStop(1, '#17122a');
+  ctx.fillStyle = g; roundRect(ctx, X(0), Y(0), BOARD_W * s, BOARD_H * s, 40 * s); ctx.fill();
+
+  // trilhas (com setinhas no sentido)
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#3b2f5c'; ctx.lineWidth = 26 * s;
-  ctx.beginPath(); SPACES.slice(0, SPACE_COUNT).forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)))); ctx.closePath(); ctx.stroke();
-  // atalho: trilha mais estreita e avermelhada
-  ctx.strokeStyle = '#4a2440'; ctx.lineWidth = 18 * s;
-  ctx.beginPath(); ctx.moveTo(X(SPACES[FORK].x), Y(SPACES[FORK].y));
-  for (let i = SPACE_COUNT; ; i = NEXT[i][0]) { ctx.lineTo(X(SPACES[i].x), Y(SPACES[i].y)); if (i < SPACE_COUNT) break; }
+  ctx.strokeStyle = '#3b2f5c'; ctx.lineWidth = 24 * s;
+  ctx.beginPath();
+  for (const [a, b] of EDGES) { ctx.moveTo(X(SPACES[a].x), Y(SPACES[a].y)); ctx.lineTo(X(SPACES[b].x), Y(SPACES[b].y)); }
   ctx.stroke();
-  ctx.fillStyle = '#ff9a9a'; ctx.font = `bold ${Math.round(12 * s)}px system-ui`; ctx.textAlign = 'left';
-  ctx.fillText('⚡ Atalho do caos', X(SPACES[SPACE_COUNT].x) + 22 * s, Y(SPACES[SPACE_COUNT].y));
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  for (const [a, b] of EDGES) {
+    const A = SPACES[a], B = SPACES[b], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, ang = Math.atan2(B.y - A.y, B.x - A.x);
+    ctx.save(); ctx.translate(X(mx), Y(my)); ctx.rotate(ang);
+    ctx.beginPath(); ctx.moveTo(6 * s, 0); ctx.lineTo(-4 * s, -5 * s); ctx.lineTo(-4 * s, 5 * s); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
 
   // luz dourada: de quem está jogando (ou de mim) até o baú
-  const focus = S.players.find(p => p.id === (S.turn?.pid || me)) || S.players[0];
+  const focus = S.players.find(p => p.id === focusId) || S.players[0];
   if (focus && S.chest != null && S.phase !== 'espera') {
     const route = [focus.pos, ...pathTo(focus.pos, S.chest)];
     const pulse = 0.55 + 0.35 * Math.sin(now / 250);
@@ -54,11 +97,22 @@ export function drawBoard(ctx, cv, S, me, now, dt, fx) {
   const r = 16 * s;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const p of SPACES) {
-    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), r, 0, Math.PI * 2);
+    if (X(p.x) < -40 || X(p.x) > cv.width + 40 || Y(p.y) < -40 || Y(p.y) > cv.height + 40) continue;
+    const cross = NEXT[p.i].length > 1;
+    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), cross ? r * 1.2 : r, 0, Math.PI * 2);
     ctx.fillStyle = SPACE[p.type].color; ctx.fill();
-    ctx.lineWidth = 2.5 * s; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
+    ctx.lineWidth = (cross ? 4 : 2.5) * s; ctx.strokeStyle = cross ? '#ffe9a8' : 'rgba(0,0,0,.45)'; ctx.stroke();
     if (ICON[p.type]) { ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(14 * s)}px system-ui`; ctx.fillText(ICON[p.type], X(p.x), Y(p.y) + 1); }
+    else if (cross) { ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(14 * s)}px system-ui`; ctx.fillText('✚', X(p.x), Y(p.y) + 1); }
   }
+  // opções da bifurcação (numeradas como os botões)
+  if (choice) choice.forEach((o, n) => {
+    const p = SPACES[o], pulse = 1 + 0.15 * Math.sin(now / 150);
+    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), r * 1.5 * pulse, 0, Math.PI * 2);
+    ctx.lineWidth = 4 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(p.x) + r * 1.2, Y(p.y) - r * 1.2, 10 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(13 * s)}px system-ui`; ctx.fillText(String(n + 1), X(p.x) + r * 1.2, Y(p.y) - r * 1.2 + 1);
+  });
 
   // baú
   if (S.chest != null) {
@@ -70,6 +124,16 @@ export function drawBoard(ctx, cv, S, me, now, dt, fx) {
     ctx.restore();
     ctx.fillStyle = '#ffd23f'; ctx.font = `bold ${Math.round(12 * s)}px system-ui`;
     ctx.fillText(`${STARS.chestCost} ⭐`, cx, cy - 24 * s + bob);
+    // fora da tela: seta na borda apontando para o baú
+    const ex = X(c.x), ey = Y(c.y);
+    if (ex < 0 || ex > cv.width || ey < TOP || ey > cv.height - BOTTOM) {
+      const ang = Math.atan2(ey - cy0, ex - cv.width / 2);
+      const bx = Math.max(30, Math.min(cv.width - 30, cv.width / 2 + Math.cos(ang) * cv.width)), by = Math.max(TOP + 30, Math.min(cv.height - BOTTOM - 10, cy0 + Math.sin(ang) * cv.height));
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(ang);
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -11); ctx.lineTo(-8, 11); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.font = 'bold 13px system-ui'; ctx.fillText('baú', bx - Math.cos(ang) * 26, by - Math.sin(ang) * 26);
+    }
   }
 
   // peças: várias na mesma casa ficam em roda
@@ -78,8 +142,8 @@ export function drawBoard(ctx, cv, S, me, now, dt, fx) {
   const k = 1 - Math.exp(-dt * 12);
   for (const [pos, list] of bySpace) list.forEach((p, i) => {
     const sp = SPACES[pos], n = list.length;
-    const a = (i / n) * Math.PI * 2 - Math.PI / 2, rr = n > 1 ? 14 * s : 0;
-    const tx = sp.x + (rr / s) * Math.cos(a), ty = sp.y + (rr / s) * Math.sin(a);
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2, rr = n > 1 ? 14 : 0;
+    const tx = sp.x + rr * Math.cos(a), ty = sp.y + rr * Math.sin(a);
     const t = tokens.get(p.id) || { x: tx, y: ty };
     t.x += (tx - t.x) * k; t.y += (ty - t.y) * k;
     tokens.set(p.id, t);

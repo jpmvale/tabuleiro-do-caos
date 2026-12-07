@@ -63,7 +63,7 @@ c.send({ t: 'join', code: w.code });
 assert.ok((await c.next(m => m.t === 'welcome')).spectator);
 
 // Ana e Bia jogam: rolam quando é a vez, usam item quando têm, abrem o baú quando podem
-const seen = { phases: new Set(), dice: 0, minigames: 0, items: 0, mgIds: new Set() };
+const seen = { phases: new Set(), dice: 0, minigames: 0, items: 0, mgIds: new Set(), forks: 0 };
 for (const [cl, id] of [[a, w.id], [b, wb.id]]) {
   cl.ws.on('message', d => {
     const m = JSON.parse(d);
@@ -82,7 +82,7 @@ for (const [cl, id] of [[a, w.id], [b, wb.id]]) {
       } else cl.send({ t: 'roll' });
     }
     if (m.turn.step === 'bau') cl.send({ t: 'buy', yes: true });
-    if (m.turn.step === 'caminho') { assert.equal(m.turn.options.length, 2); cl.send({ t: 'path', to: m.turn.options[1] }); }
+    if (m.turn.step === 'caminho') { assert.ok(m.turn.options.length >= 2); seen.forks++; cl.send({ t: 'path', to: m.turn.options.at(-1) }); }
   });
 }
 
