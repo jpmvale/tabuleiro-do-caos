@@ -20,6 +20,7 @@ const SCALE = +process.env.TEMPO || 1;
 const ROOM_OPTS = {
   ...(SCALE !== 1 ? { times: { decide: 25 * SCALE, chest: 15 * SCALE, target: 15 * SCALE, step: 0.28 * SCALE, orderShow: 3 * SCALE, awards: 6 * SCALE, end: 20 * SCALE, botThink: 0.9 * SCALE } } : {}),
   ...(process.env.MG_SEC ? { mgMaxSec: +process.env.MG_SEC } : {}),
+  ...(process.env.MINIGAME ? { minigame: process.env.MINIGAME } : {}),
 };
 
 const clientIp = req => {
@@ -130,7 +131,7 @@ function onMsg(c, m) {
     case 'roll': if (p) room.roll(p); break;
     case 'item': if (p) room.useItem(p, String(m.k), m.target); break;
     case 'buy': if (p) room.buy(p, !!m.yes); break;
-    case 'jump': if (p) room.jump(p); break;
+    case 'mi': if (p) room.mgInput(p, m); break;
     case 'chat': if (p) room.chat(p, m.text); break;
   }
 }

@@ -10,7 +10,8 @@ as rodadas (Node + `ws` no servidor, canvas 2D no cliente, sem build). Mesmo pad
    (`roll`, `item`, `buy`, `jump`) e desenha.
 4. Inspirado no gênero "party game de tabuleiro", mas original: nada de nomes, arte, personagens ou
    minigames copiados de jogo existente.
-5. Minigame novo: simulação pura em `shared/<id>.js` (criar, passo, classificação), bots em `server/bot.js`,
+5. Minigame novo: simulação pura em `shared/<id>.js` registrada em `shared/minigames.js` (criar, passo, entrada,
+   classificação, foto e bot),
    desenho em `client/draw.js`, e um teste de duração/equilíbrio em `tools/regras.js` (alvo 30 a 90 s).
 6. Antes de entregar: `npm run check && npm test`. Mexeu no visual: `node tools/fotos.js /tmp/fotos`.
 7. Produção (quando ligada): push na `main` com CI verde publica sozinho se `DEPLOY_ENABLED=true`, no molde

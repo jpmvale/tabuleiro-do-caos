@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { SPACES, SPACE_COUNT, SPACE, next, distance, pathTo, pickChest, CHEST_SPOTS } from '../shared/board.js';
 import { createRun, stepRun, jump, ranking, rng32, RUN } from '../shared/corredor.js';
-import { botRun } from '../server/bot.js';
+import { botRun } from '../shared/corredor-bot.js';
 import { roll, DICE_MAX, MG_PRIZES, MAX_PLAYERS } from '../shared/constants.js';
 
 // tabuleiro
@@ -56,4 +56,33 @@ for (let k = 0; k < 20; k++) {
 }
 console.log(`minigame com 10 bots dura em média ${(sum / 20).toFixed(1)} s (alvo 30 a 90)`);
 assert.ok(sum / 20 > 15 && sum / 20 <= RUN.maxSec);
-console.log('regras ok');
+
+// Bomba-relógio: sempre termina com um só de pé, e quem explodiu antes fica atrás
+import('../shared/bomba.js').then(({ createBomb, stepBomb, bombInput, bombRanking, bombBot, BOMB }) => {
+  for (const n of [3, 6, 10]) {
+    let sum = 0;
+    for (let k = 0; k < 15; k++) {
+      const ids = Array.from({ length: n }, (_, i) => String(i));
+      const run = createBomb(ids, k * 13 + n);
+      const mems = new Map(ids.map(id => [id, { skill: 1 }]));
+      let passes = 0, last = run.holder;
+      while (!run.over && run.t < 300) {
+        for (const id of ids) { const [x, y] = bombBot(run, id, mems.get(id)); bombInput(run, id, x, y); }
+        stepBomb(run, 1 / 30);
+        if (run.holder && run.holder !== last) { passes++; last = run.holder; }
+        for (const p of run.players.values()) {
+          assert.ok(p.x >= BOMB.r - 0.01 && p.x <= BOMB.w - BOMB.r + 0.01 && p.y >= BOMB.r - 0.01 && p.y <= BOMB.h - BOMB.r + 0.01, 'dentro da arena');
+        }
+      }
+      assert.ok(run.over, 'a bomba termina');
+      const r = bombRanking(run);
+      assert.equal(r.filter(x => x.place === 1).length, 1, 'um vencedor');
+      assert.equal(new Set(r.map(x => x.place)).size, n, 'cada explosão é uma colocação');
+      assert.ok(passes > 0, 'a bomba troca de mão');
+      sum += run.t;
+    }
+    console.log(`bomba com ${n}: dura em média ${(sum / 15).toFixed(1)} s`);
+    assert.ok(sum / 15 <= 95, 'bomba dentro do alvo');
+  }
+  console.log('regras ok');
+});

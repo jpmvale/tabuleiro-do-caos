@@ -2,6 +2,7 @@
 import { SPACES, SPACE, BOARD_W, BOARD_H, pathTo } from '/shared/board.js';
 import { STARS } from '/shared/constants.js';
 import { RUN } from '/shared/corredor.js';
+import { BOMB } from '/shared/bomba.js';
 
 const ICON = { item: '🎁', sorte: '?', inicio: '★' };
 
@@ -161,4 +162,75 @@ export function drawRun(ctx, cv, S, me, snaps, now) {
   }
   ctx.fillStyle = '#ddd'; ctx.font = '14px system-ui'; ctx.textAlign = 'right';
   ctx.fillText(`${Math.max(0, b.tt).toFixed(1)} s · velocidade ${b.sp}`, cv.width - 14, 26);
+}
+
+// ---------- minigame Bomba-relógio ----------
+let bombView = null; // último encaixe da arena (para converter o toque em direção)
+export function bombScreenToWorld(px, py) { if (!bombView) return null; return [(px - bombView.ox) / bombView.s, (py - bombView.oy) / bombView.s]; }
+
+export function drawBomb(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#16122a'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const rt = now - 100;
+  let a = snaps[0], b = snaps[0];
+  for (let i = 0; i < snaps.length; i++) { if (snaps[i].at <= rt) a = snaps[i]; if (snaps[i].at >= rt) { b = snaps[i]; break; } b = snaps[i]; }
+  const f = b.at > a.at ? Math.min(1, Math.max(0, (rt - a.at) / (b.at - a.at))) : 1;
+  const posA = new Map(a.p.map(p => [p[0], p]));
+  const { s, ox, oy } = fit(cv, BOMB.w, BOMB.h, 20);
+  bombView = { s, ox, oy };
+  const X = x => ox + x * s, Y = y => oy + y * s;
+  // chão
+  ctx.fillStyle = '#2a2244'; ctx.fillRect(X(0), Y(0), BOMB.w * s, BOMB.h * s);
+  ctx.strokeStyle = '#5a4b8a'; ctx.lineWidth = 4; ctx.strokeRect(X(0), Y(0), BOMB.w * s, BOMB.h * s);
+  ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 1;
+  for (let x = 60; x < BOMB.w; x += 60) { ctx.beginPath(); ctx.moveTo(X(x), Y(0)); ctx.lineTo(X(x), Y(BOMB.h)); ctx.stroke(); }
+  for (let y = 60; y < BOMB.h; y += 60) { ctx.beginPath(); ctx.moveTo(X(0), Y(y)); ctx.lineTo(X(BOMB.w), Y(y)); ctx.stroke(); }
+  for (const [cx, cy, cr] of BOMB.pillars) {
+    ctx.beginPath(); ctx.arc(X(cx), Y(cy), cr * s, 0, Math.PI * 2); ctx.fillStyle = '#463a6e'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#6b5aa3'; ctx.stroke();
+  }
+  // explosões recentes
+  for (const [bx, by, bt] of b.b || []) {
+    const age = b.tt - bt; if (age < 0 || age > 1.2) continue;
+    ctx.beginPath(); ctx.arc(X(bx), Y(by), (30 + age * 140) * s, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,${Math.round(160 - age * 100)},40,${0.6 * (1 - age / 1.2)})`; ctx.fill();
+  }
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [id, x1, y1, alive] of b.p) {
+    const pa = posA.get(id) || [id, x1, y1];
+    const x = pa[1] + (x1 - pa[1]) * f, y = pa[2] + (y1 - pa[2]) * f;
+    const pl = byId.get(id) || { name: '?', color: '#888' }, R = BOMB.r * s;
+    if (!alive) {
+      ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(X(x), Y(y), R, 0, Math.PI * 2); ctx.fillStyle = '#555'; ctx.fill();
+      ctx.fillStyle = '#ff6a6e'; ctx.font = `bold ${Math.round(R * 1.3)}px system-ui`; ctx.fillText('✕', X(x), Y(y)); ctx.globalAlpha = 1;
+      continue;
+    }
+    const holder = b.h === id;
+    if (holder) {
+      const pulse = 0.5 + 0.5 * Math.sin(now / (60 + 140 * Math.min(1, (b.f || 0) / 5)));
+      ctx.beginPath(); ctx.arc(X(x), Y(y), R + 8 * s + pulse * 6 * s, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,70,70,${0.5 + pulse * 0.5})`; ctx.lineWidth = 4 * s; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(X(x), Y(y), R, 0, Math.PI * 2); ctx.fillStyle = pl.color; ctx.fill();
+    ctx.lineWidth = (id === me ? 3 : 1.5) * s; ctx.strokeStyle = id === me ? '#fff' : '#000'; ctx.stroke();
+    if (holder) {
+      ctx.beginPath(); ctx.arc(X(x), Y(y) - R - 6 * s, 9 * s, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill();
+      ctx.fillStyle = Math.sin(now / 50) > 0 ? '#ffd23f' : '#ff7a1a'; ctx.beginPath(); ctx.arc(X(x) + 7 * s, Y(y) - R - 14 * s, 3.5 * s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(12 * s)}px system-ui`;
+    ctx.fillText(pl.name + (id === me ? ' (você)' : ''), X(x), Y(y) + R + 12 * s);
+  }
+  // pavio e contagem
+  if (b.tt < 0) {
+    ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 80px system-ui';
+    ctx.fillText(String(Math.ceil(-b.tt)), cv.width / 2, cv.height / 2);
+  } else if (b.h) {
+    const w = Math.min(420, cv.width * 0.5), k = Math.max(0, Math.min(1, b.f / b.fl));
+    const bx = cv.width / 2 - w / 2, by = 56;
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(bx, by, w, 14);
+    ctx.fillStyle = k < 0.3 ? '#ff4a4a' : '#ffb12a'; ctx.fillRect(bx, by, w * k, 14);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui';
+    ctx.fillText(`💣 com ${byId.get(b.h)?.name || '?'}${b.h === me ? ' — PASSA PARA ALGUÉM!' : ''}`, cv.width / 2, by + 30);
+  }
 }

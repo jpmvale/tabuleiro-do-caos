@@ -63,16 +63,16 @@ c.send({ t: 'join', code: w.code });
 assert.ok((await c.next(m => m.t === 'welcome')).spectator);
 
 // Ana e Bia jogam: rolam quando é a vez, usam item quando têm, abrem o baú quando podem
-const seen = { phases: new Set(), dice: 0, minigames: 0, items: 0 };
+const seen = { phases: new Set(), dice: 0, minigames: 0, items: 0, mgIds: new Set() };
 for (const [cl, id] of [[a, w.id], [b, wb.id]]) {
   cl.ws.on('message', d => {
     const m = JSON.parse(d);
     if (m.t === 'fx' && m.k === 'dado' && cl === a) seen.dice++;
-    if (m.t === 'mgstart' && cl === a) seen.minigames++;
+    if (m.t === 'mgstart' && cl === a) { seen.minigames++; seen.mgIds.add(m.id); }
     if (m.t !== 'state') return;
     if (cl === a) seen.phases.add(m.phase);
     if (m.phase === 'ordem' && m.orderRolls[id] == null) cl.send({ t: 'roll' });
-    if (m.phase === 'minigame') cl.send({ t: 'jump' });
+    if (m.phase === 'minigame') { cl.send({ t: 'mi', k: 'jump' }); cl.send({ t: 'mi', k: 'mv', x: Math.random() * 2 - 1, y: Math.random() * 2 - 1 }); }
     if (m.turn?.pid !== id) return;
     const me = m.players.find(p => p.id === id);
     if (m.turn.step === 'decidir') {
@@ -116,8 +116,9 @@ assert.ok(!back.players.find(p => p.id === wb.id), 'substituto sai');
 assert.ok(back.players.find(p => p.name === 'Caio'), 'quem assistia entra');
 assert.ok(back.players.every(p => p.stars === STARS.start && p.trophies === 0));
 
-console.log(`fases: ${[...seen.phases].join(' → ')} · dados: ${seen.dice} · minigames: ${seen.minigames} · itens da Ana: ${seen.items} · troféus: ${trophies}`);
+console.log(`fases: ${[...seen.phases].join(' → ')} · dados: ${seen.dice} · minigames: ${seen.minigames} · itens da Ana: ${seen.items} · troféus: ${trophies} · minigames: ${[...seen.mgIds].join(', ')}`);
 assert.equal(seen.minigames, 3);
+assert.deepEqual([...seen.mgIds].sort(), ['bomba', 'corredor'], 'os dois minigames se revezam');
 a.ws.close(); c.ws.close(); srv.kill();
 console.log('smoke ok');
 process.exit(0);

@@ -3,8 +3,8 @@
 import { MIN_PLAYERS, MAX_PLAYERS, MAX_BOTS, STARS, ROUNDS, MAX_ITEMS, TIMES, ITEMS, ITEM_IDS,
   LUVA_STEAL, TURBO_BONUS, MG_PRIZES, COLORS, BOT_NAMES, roll } from '../shared/constants.js';
 import { SPACES, next, pickChest } from '../shared/board.js';
-import { RUN, createRun, stepRun, jump, ranking } from '../shared/corredor.js';
-import { botItem, botBuys, botRun } from './bot.js';
+import { MINIGAMES, MINIGAME_IDS } from '../shared/minigames.js';
+import { botItem, botBuys } from './bot.js';
 
 const HZ = 30;
 const MG_SNAP_EVERY = 2; // foto do minigame a cada 2 passos (15 por segundo)
@@ -17,6 +17,7 @@ export class Room {
     this.code = code;
     this.onEmpty = onEmpty;
     this.private = false;
+    this.opts = opts;
     this.T = { ...TIMES, ...(opts.times || {}) };
     this.mgMaxSec = opts.mgMaxSec;
     this.rounds = ROUNDS.options.includes(+opts.rounds) ? +opts.rounds : ROUNDS.default;
@@ -158,7 +159,7 @@ export class Room {
     tu.step = 'andando'; this.wait = this.T.step;
     this.dirty = true;
   }
-  jump(p) { if (this.phase === 'minigame' && this.run) jump(this.run, p.id); }
+  mgInput(p, m) { if (this.phase === 'minigame' && this.run) this.mg.input(this.run, p.id, m); }
   chat(p, text) {
     const now = Date.now();
     text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -256,26 +257,33 @@ export class Room {
   startMinigame() {
     this.turn = null;
     this.phase = 'minigame';
-    this.run = createRun(this.order, (Math.random() * 2 ** 31) | 0, { maxSec: this.mgMaxSec });
+    // sorteia o minigame, sem repetir o anterior (MINIGAME na sala fixa um só, para testes)
+    const pool = this.opts.minigame && MINIGAMES[this.opts.minigame] ? [this.opts.minigame] : MINIGAME_IDS.filter(id => id !== this.mgId || MINIGAME_IDS.length === 1);
+    this.mgId = pick(pool);
+    this.mg = MINIGAMES[this.mgId];
+    this.run = this.mg.create(this.order, (Math.random() * 2 ** 31) | 0, { maxSec: this.mgMaxSec });
     this.botMem = new Map(this.order.map(id => [id, { skill: 0.7 + Math.random() * 0.8 }]));
     this.snapN = 0;
-    this.log(`Minigame: ${RUN.name}! ${RUN.hint}`, 'info');
-    this.broadcast({ t: 'mgstart', id: RUN.id, name: RUN.name, hint: RUN.hint, seed: this.run.seed, ids: this.order });
+    const info = this.mg.info;
+    this.log(`Minigame: ${info.name}! ${info.hint}`, 'info');
+    this.broadcast({ t: 'mgstart', id: info.id, name: info.name, hint: info.hint, ids: this.order });
     this.dirty = true;
   }
   tickMinigame(dt) {
     const run = this.run;
-    for (const id of this.order) { const p = this.players.get(id); if (p?.bot && botRun(run, id, this.botMem.get(id))) jump(run, id); }
-    stepRun(run, dt);
-    if (++this.snapN % MG_SNAP_EVERY === 0 || run.over) this.broadcast({
-      t: 'mg', tt: Math.round(run.t * 100) / 100, sp: Math.round(run.speed),
-      o: run.obs.map(o => [o.id, Math.round(o.x), o.w, o.h]),
-      p: [...run.players.values()].map(p => [p.id, Math.round(p.y), p.alive ? 1 : 0]),
-    });
+    for (const id of this.order) {
+      const p = this.players.get(id);
+      if (!p?.bot) continue;
+      const m = this.mg.bot(run, id, this.botMem.get(id));
+      if (m) this.mg.input(run, id, m);
+    }
+    this.mg.step(run, dt);
+    if (this.mgMaxSec && run.t >= this.mgMaxSec) run.over = true;
+    if (++this.snapN % MG_SNAP_EVERY === 0 || run.over) this.broadcast({ t: 'mg', id: this.mgId, ...this.mg.snap(run) });
     if (run.over) this.finishMinigame();
   }
   finishMinigame() {
-    const rank = ranking(this.run);
+    const rank = this.mg.ranking(this.run);
     this.results = rank.map(({ id, place }) => {
       const p = this.players.get(id), prize = MG_PRIZES[place - 1] || 0;
       let item = null;

@@ -14,7 +14,7 @@ Abra em duas abas (ou em dois computadores na mesma rede). Para testar sozinho: 
 sala de espera **+ bot** até ter 3 ou mais, depois **Começar**. O link `/?sala=CODIGO` entra direto.
 
 Variáveis: `PORT` (8080), `MAX_ROOMS` (40), `MAX_CLIENTS` (400), `MAX_PER_IP` (10), `TRUST_PROXY`,
-`ALLOWED_ORIGIN`, `CAOS_VERSION` (vai no `/api/health`). Para testes: `TEMPO` (multiplica todas as esperas,
+`ALLOWED_ORIGIN`, `CAOS_VERSION` (vai no `/api/health`). Para testes: `MINIGAME` (fixa um minigame), `TEMPO` (multiplica todas as esperas,
 `0.05` = 20× mais rápido) e `MG_SEC` (corta o minigame).
 
 Testes: `npm run check` (sintaxe) e `npm test` (regras puras e o servidor de verdade jogando uma partida
@@ -33,7 +33,7 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
   perdeu estrelas, festa para todos, troca de lugar com alguém, o baú foge, presente).
 - **Itens**: 🎲 Dado duplo (dois dados somados) · 🍄 Turbo (+4 no dado) · 🧤 Luva do ladrão (rouba até
   6 ⭐ de alguém) · 🪞 Espelho (troca de lugar com alguém).
-- **Minigame** no fim de cada rodada. Prêmio por colocação: 10, 7, 5, 4, 3, 2, 1, 1 ⭐; o 1º ainda ganha
+- **Minigame** no fim de cada rodada, sorteado sem repetir o anterior. Prêmio por colocação: 10, 7, 5, 4, 3, 2, 1, 1 ⭐; o 1º ainda ganha
   um item. Empate divide a colocação.
 - **Fim**: depois das rodadas escolhidas (3, 5, 10 ou 15), vence quem tiver mais troféus; empate vai
   para quem tiver mais estrelas.
@@ -42,6 +42,10 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 
 ## Minigames
 
+- **Bomba-relógio**: arena vista de cima com pilares. Alguém começa com a bomba; encostar em outro passa
+  a bomba (quem acabou de passar não recebe de volta na hora). Quando o pavio acaba, quem estiver com ela
+  explode e sai, e uma bomba nova vai para alguém ao acaso. O último de pé vence. Ande com WASD, setas ou
+  segurando o mouse/dedo na direção. O pavio se ajusta ao número de jogadores para a partida ficar perto de 80 s.
 - **Corredor**: cada um na sua raia, os mesmos obstáculos para todos, cada vez mais rápido. Pule com
   Espaço, ↑, clique ou toque. O último de pé vence (até 75 s; quem ainda estiver vivo empata em 1º).
 
@@ -49,14 +53,15 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 
 - `shared/constants.js` regras (estrelas, baú, dado, itens, prêmios, tempos)
 - `shared/board.js` o tabuleiro (40 casas num laço), caminho até o baú e sorteio do baú
-- `shared/corredor.js` a simulação do minigame Corredor (determinística pela semente)
+- `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
+- `shared/corredor.js` + `shared/corredor-bot.js` Corredor; `shared/bomba.js` Bomba-relógio (determinísticos pela semente)
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)
 - `client/main.js` rede, lobby, painéis e entrada; `client/draw.js` desenho do tabuleiro e do minigame
 
 ## Próximos passos
 
-- Minigames: pega-pega com bomba, corrida de karts vista de cima, e mais.
+- Minigames: corrida de karts vista de cima, e mais.
 - Tabuleiro com bifurcações (escolher o caminho), mais de um mapa, perigos e NPCs entre as rodadas.
 - Previsão local do pulo no minigame (hoje o pulo espera o servidor), controles de celular melhores, sons.
 - Deploy na VPS no molde do assassino (`docs-tec/deploy.md`).

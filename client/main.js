@@ -1,12 +1,12 @@
 // Cliente: rede, lobby, painéis e o laço de desenho.
 import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
 import { SPACES, SPACE, distance } from '/shared/board.js';
-import { drawBoard, drawRun } from './draw.js';
+import { drawBoard, drawRun, drawBomb, bombScreenToWorld } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-let ws, me = null, S = null, roomCode = '', deadline = 0, snaps = [], picking = null, lastActions = '';
+let mgId = null, ws, me = null, S = null, roomCode = '', deadline = 0, snaps = [], picking = null, lastActions = '';
 const fx = { dice: null, floats: [] };
 
 // ---------- rede ----------
@@ -46,8 +46,8 @@ function onMsg(m) {
       if (m.k === 'trofeu') { fx.floats.push({ id: m.id, text: '🏆 +1', t0: performance.now() }); beep('trofeu'); }
       break;
     }
-    case 'mgstart': snaps = []; break;
-    case 'mg': snaps.push({ ...m, at: performance.now() }); if (snaps.length > 30) snaps.shift(); break;
+    case 'mgstart': snaps = []; mgId = m.id; keys.clear(); lastMv = ''; break;
+    case 'mg': mgId = m.id; snaps.push({ ...m, at: performance.now() }); if (snaps.length > 30) snaps.shift(); break;
   }
 }
 
@@ -154,7 +154,9 @@ function renderActions() {
   } else if (S.phase === 'tabuleiro' && tu) {
     const sp = SPACES[meP().pos];
     h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
-  } else if (S.phase === 'minigame') h = '<span class="msg"><b>Espaço</b>, <b>↑</b>, clique ou toque para pular!</span>';
+  } else if (S.phase === 'minigame') h = mgId === 'bomba'
+    ? '<span class="msg"><b>WASD</b> ou <b>setas</b> para andar (ou segure o mouse/dedo). Encoste em alguém para passar a 💣!</span>'
+    : '<span class="msg"><b>Espaço</b>, <b>↑</b>, clique ou toque para pular!</span>';
   if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
 }
 
@@ -196,15 +198,48 @@ function renderOverlay() {
 }
 
 // ---------- entrada ----------
+const keys = new Set();
+let lastMv = '', pointer = null;
+const MOVE_KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+// Bomba-relógio: manda a direção só quando ela muda
+function sendMove() {
+  if (S?.phase !== 'minigame' || mgId !== 'bomba') return;
+  let x = 0, y = 0;
+  for (const k of keys) { const d = MOVE_KEYS[k]; if (d) { x += d[0]; y += d[1]; } }
+  if (!x && !y && pointer) {
+    const meSnap = snaps.at(-1)?.p.find(p => p[0] === me), w = bombScreenToWorld(pointer[0], pointer[1]);
+    if (meSnap && w) { const dx = w[0] - meSnap[1], dy = w[1] - meSnap[2], l = Math.hypot(dx, dy); if (l > 12) { x = dx / l; y = dy / l; } }
+  }
+  const key = `${x.toFixed(2)},${y.toFixed(2)}`;
+  if (key !== lastMv) { lastMv = key; send({ t: 'mi', k: 'mv', x: +x.toFixed(2), y: +y.toFixed(2) }); }
+}
+setInterval(() => { if (pointer) sendMove(); }, 80);
+
 addEventListener('keydown', e => {
   if (!S || document.activeElement === $('chatIn')) return;
   if (e.key === 'Enter') { $('chatIn').focus(); e.preventDefault(); return; }
-  if (e.code === 'Space' || e.key === 'ArrowUp' || e.key === 'w') {
-    if (S.phase === 'minigame') { send({ t: 'jump' }); e.preventDefault(); }
+  if (S.phase === 'minigame' && mgId === 'bomba') {
+    if (MOVE_KEYS[e.code]) { keys.add(e.code); sendMove(); e.preventDefault(); }
+    return;
+  }
+  if (e.code === 'Space' || e.key === 'ArrowUp' || e.code === 'KeyW') {
+    if (S.phase === 'minigame') { send({ t: 'mi', k: 'jump' }); e.preventDefault(); }
     else if (e.code === 'Space' && (S.phase === 'ordem' || (S.turn?.pid === me && S.turn.step === 'decidir')) && !e.repeat) { send({ t: 'roll' }); e.preventDefault(); }
   }
 });
-$('view').addEventListener('pointerdown', () => { if (S?.phase === 'minigame') send({ t: 'jump' }); });
+addEventListener('keyup', e => { if (keys.delete(e.code)) sendMove(); });
+addEventListener('blur', () => { keys.clear(); pointer = null; sendMove(); });
+const toCanvas = e => { const r = $('view').getBoundingClientRect(); return [(e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio]; };
+$('view').addEventListener('pointerdown', e => {
+  if (S?.phase !== 'minigame') return;
+  if (mgId === 'bomba') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
+  else send({ t: 'mi', k: 'jump' });
+});
+$('view').addEventListener('pointermove', e => { if (pointer) pointer = toCanvas(e); });
+const release = () => { if (pointer) { pointer = null; sendMove(); } };
+$('view').addEventListener('pointerup', release);
+$('view').addEventListener('pointercancel', release);
+$('view').style.touchAction = 'none';
 
 // ---------- laço ----------
 const cv = $('view'), ctx = cv.getContext('2d');
@@ -215,7 +250,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
-    if (S.phase === 'minigame') drawRun(ctx, cv, S, me, snaps, now);
+    if (S.phase === 'minigame') (mgId === 'bomba' ? drawBomb : drawRun)(ctx, cv, S, me, snaps, now);
     else drawBoard(ctx, cv, S, me, now, dt, fx);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);
