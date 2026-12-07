@@ -206,6 +206,26 @@ const PANT = makeBoard({
 // contorno da terra firme: irregular, em volta de todas as casas
 PANT.deco.unshift({ k: 'terra', pts: blob(rng32(5), PANT.W / 2, PANT.H / 2, PANT.W * 0.53, PANT.H * 0.56, 40, 0.12) });
 
+// enfeites que caem longe das trilhas (árvores, flores, pedras): sorteia e descarta o que ficaria em cima de casa
+function clearOf(board, pts, d) {
+  return pts.filter(([x, y]) => board.SPACES.every(sp => Math.hypot(sp.x - x, sp.y - y) > d));
+}
+function sprinkle(board, rnd, k, icons, n, d = 70) {
+  const pts = clearOf(board, scatter(rnd, board.W / 2, board.H / 2, board.W * 0.47, board.H * 0.45, n), d);
+  return { k, icons, pts: pts.map(([x, y], i) => [x, y, i % icons.length, Math.round(26 + rnd() * 18)]) };
+}
+// Grande Cruzamento: um vale florido de contorno torto, com lagoas nos vãos entre as trilhas
+{
+  const r = rng32(404);
+  CRUZ.deco.push({ k: 'campo', pts: blob(rng32(11), CRUZ.W / 2, CRUZ.H / 2, CRUZ.W * 0.53, CRUZ.H * 0.56, 44, 0.1) });
+  for (const [x, y, rx, ry] of [[1000, 640, 70, 55], [1420, 980, 80, 50], [520, 560, 60, 80], [1880, 1040, 60, 75], [1210, 300, 60, 34]]) {
+    const lake = blob(r, x, y, rx, ry, 18, 0.3);
+    if (clearOf(CRUZ, lake, 34).length === lake.length) CRUZ.deco.push({ k: 'lago', pts: lake });
+  }
+  CRUZ.deco.push(sprinkle(CRUZ, r, 'emoji', ['🌳', '🌲', '🌳', '🌼', '🪨', '🌷', '🍄'], 260, 62));
+}
+PANT.deco.push(sprinkle(PANT, rng32(909), 'emoji', ['🪵', '🍄', '🪷', '🐸', '🪨'], 90, 70));
+
 export const BOARDS = { cruzamento: CRUZ, pantano: PANT };
 export const BOARD_IDS = Object.keys(BOARDS);
 export const getBoard = id => BOARDS[id] || CRUZ;

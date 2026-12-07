@@ -1,5 +1,5 @@
 // Cliente: rede, lobby, painéis e o laço de desenho.
-import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
+import { ITEMS, STARS, MIN_PLAYERS, ROUNDS, AVATARS } from '/shared/constants.js';
 import { SPACE, getBoard, BOARDS } from '/shared/board.js';
 import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld,
   drawBeat, beatReset, beatOnSnap, beatTry, beatCursor, drawSpot, drawSeq,
@@ -42,7 +42,7 @@ const fx = { dice: null, floats: [] };
 // ---------- rede ----------
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-  ws.onopen = () => { $('status').textContent = ''; send({ t: 'name', name: myName() }); if (auto) { auto = false; join(autoCode); } };
+  ws.onopen = () => { $('status').textContent = ''; send({ t: 'name', name: myName(), avatar: myAvatar }); if (auto) { auto = false; join(autoCode); } };
   ws.onclose = () => { $('status').textContent = 'Conexão perdida. Tentando de novo…'; showLobby(); setTimeout(connect, 2000); };
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
 }
@@ -96,7 +96,7 @@ function renderRooms(list) {
 }
 function join(code, create = false) {
   localStorage.setItem('caos.name', myName());
-  send({ t: 'name', name: myName() });
+  send({ t: 'name', name: myName(), avatar: myAvatar });
   send({ t: 'join', code, create, priv: create, rounds: +$('roundSel').value, board: $('boardSel').value });
 }
 function showLobby() {
@@ -107,6 +107,13 @@ function showLobby() {
   send({ t: 'rooms' });
 }
 $('name').value = localStorage.getItem('caos.name') || '';
+// bicho da peça: escolhido no lobby (fica guardado) e trocável na sala de espera
+let myAvatar = localStorage.getItem('caos.avatar') || AVATARS[(Math.random() * AVATARS.length) | 0];
+function renderAvPick() { $('avPick').innerHTML = AVATARS.map(a => `<button class="av ${a === myAvatar ? 'on' : ''}" data-av="${a}">${a}</button>`).join(''); }
+function chooseAvatar(a) { myAvatar = a; localStorage.setItem('caos.avatar', a); renderAvPick(); send({ t: 'avatar', a }); }
+$('avPick').addEventListener('click', e => { const b = e.target.closest('[data-av]'); if (b) chooseAvatar(b.dataset.av); });
+$('overlay').addEventListener('click', e => { const b = e.target.closest('[data-av]'); if (b && !b.disabled) chooseAvatar(b.dataset.av); });
+renderAvPick();
 for (const b of Object.values(BOARDS)) $('boardSel').insertAdjacentHTML('beforeend', `<option value="${b.id}">${esc(b.name)}</option>`);
 for (const n of ROUNDS.options) $('roundSel').insertAdjacentHTML('beforeend', `<option value="${n}" ${n === ROUNDS.default ? 'selected' : ''}>${n} rodadas</option>`);
 $('playPub').onclick = () => join('PUBLICA');
@@ -149,7 +156,7 @@ function renderPlayers() {
   $('plist').innerHTML = list.map((p, i) => `
     <div class="pl ${S.turn?.pid === p.id ? 'turn' : ''} ${p.id === me ? 'me' : ''}">
       <span class="ord">${S.order.length ? i + 1 + 'º' : ''}</span>
-      <span class="dot" style="background:${esc(p.color)}"></span>
+      <span class="avt" style="background:${esc(p.color)}">${esc(p.avatar || '')}</span>
       <span class="nm">${S.host === p.id ? '👑 ' : ''}${esc(p.name)} ${p.bot ? '<small>bot</small>' : ''}</span>
       <span class="sc">⭐ ${p.stars} · 🏆 ${p.trophies}</span>
       <span class="its">${p.items.map(k => `<span title="${esc(ITEMS[k].name)}">${ITEMS[k].icon}</span>`).join('')}</span>
@@ -225,7 +232,9 @@ function renderOverlay() {
     h = `<div class="card"><h2>Sala ${esc(S.code)}</h2>
       <p>Tabuleiro: <b>${esc(getBoard(S.board).name)}</b> · ${esc(getBoard(S.board).desc)}</p>
       <p>Jogadores (${S.players.length}/10, mínimo ${MIN_PLAYERS}):</p>
-      <div class="waitlist">${S.players.map(p => `<span style="border:1px solid ${esc(p.color)}">${S.host === p.id ? '👑 ' : ''}${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>`).join('')}</div>
+      <div class="waitlist">${S.players.map(p => `<span style="border:1px solid ${esc(p.color)}">${esc(p.avatar || '')} ${S.host === p.id ? '👑 ' : ''}${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>`).join('')}</div>
+      <p>Seu bicho (toque para trocar):</p>
+      <div class="avrow">${AVATARS.map(a => { const who = S.players.find(p => p.avatar === a); return `<button class="av ${who?.id === me ? 'on' : ''}" data-av="${a}" ${who && who.id !== me ? 'disabled' : ''}>${a}</button>`; }).join('')}</div>
       ${S.spectators.length ? `<p class="help">Assistindo: ${S.spectators.map(esc).join(', ')}</p>` : ''}
       <p class="help">Chame os amigos com o botão <b>Convite</b>. O anfitrião (👑) pode completar com bots e escolher quantas rodadas.</p></div>`;
   } else if (S.phase === 'premios' && S.results) {

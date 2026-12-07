@@ -1,5 +1,6 @@
 // Regras puras: tabuleiro, baú e minigame (sem servidor).
 import assert from 'node:assert/strict';
+import { Room } from '../server/room.js';
 import { BOARDS, SPACE } from '../shared/board.js';
 import { createRun, stepRun, jump, ranking, rng32, RUN } from '../shared/corredor.js';
 import { botRun } from '../shared/corredor-bot.js';
@@ -167,6 +168,20 @@ import('../shared/bomba.js').then(({ createBomb, stepBomb, bombInput, bombRankin
     for (const m of [{}, { k: 'mv', x: 'x', y: null }, { k: 'drv', s: 99, a: -99 }, { k: 'dash' }, { k: 'jump' }]) MINIGAMES[id].input(run, 'a', m);
     MINIGAMES[id].input(run, 'zzz', { k: 'mv', x: 1, y: 1 });
     for (let i = 0; i < 200; i++) MINIGAMES[id].step(run, 1 / 30);
+  }
+  // sorteio dos minigames: passa por todos antes de repetir, e entre duas vezes do mesmo passam
+  // pelo menos metade dos outros; e cada um na sala tem um bicho diferente
+  {
+    const room = new Room({ code: 'TESTE', onEmpty() {} });
+    clearInterval(room.timer);
+    for (let i = 0; i < 10; i++) room.addBot();
+    const seq = [];
+    for (let i = 0; i < MINIGAME_IDS.length * 5; i++) { room.order = [...room.players.keys()]; room.startMinigame(); seq.push(room.mgId); }
+    assert.equal(new Set(seq.slice(0, MINIGAME_IDS.length)).size, MINIGAME_IDS.length, 'o primeiro saco tem todos os minigames');
+    const last = new Map();
+    seq.forEach((id, i) => { if (last.has(id)) assert.ok(i - last.get(id) > MINIGAME_IDS.length / 2, `${id} repetiu cedo demais`); last.set(id, i); });
+    const avs = [...room.players.values()].map(p => p.avatar);
+    assert.equal(new Set(avs).size, avs.length, 'bichos repetidos na sala');
   }
   console.log('regras ok');
 });

@@ -111,7 +111,8 @@ setInterval(() => { for (const c of clients) c.budget = Math.min(60, c.budget + 
 function onMsg(c, m) {
   const p = c.player, room = c.room;
   switch (m.t) {
-    case 'name': c.name = String(m.name || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16) || 'Jogador'; break;
+    case 'name': c.name = String(m.name || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16) || 'Jogador'; if (m.avatar) c.avatar = String(m.avatar).slice(0, 8); break;
+    case 'avatar': c.avatar = String(m.a || '').slice(0, 8); if (p) room.setAvatar(p, c.avatar); break;
     case 'rooms': c.send({ t: 'rooms', rooms: listRooms() }); break;
     case 'join': {
       if (room) room.leave(c);

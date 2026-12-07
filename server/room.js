@@ -1,7 +1,7 @@
 // Sala: uma partida do Tabuleiro do caos. O servidor decide tudo: ordem, dado, movimento,
 // estrelas, baú, itens e o minigame. O cliente só pede ("rolar", "usar item", "pular") e desenha.
 import { MIN_PLAYERS, MAX_PLAYERS, MAX_BOTS, STARS, ROUNDS, MAX_ITEMS, TIMES, ITEMS, ITEM_IDS,
-  LUVA_STEAL, TURBO_BONUS, MG_PRIZES, COLORS, BOT_NAMES, roll } from '../shared/constants.js';
+  LUVA_STEAL, TURBO_BONUS, MG_PRIZES, COLORS, BOT_NAMES, AVATARS, roll } from '../shared/constants.js';
 import { getBoard, BOARDS } from '../shared/board.js';
 import { MINIGAMES, MINIGAME_IDS } from '../shared/minigames.js';
 import { botItem, botBuys } from './bot.js';
@@ -61,13 +61,22 @@ export class Room {
   }
   newPlayer(name, client) {
     const used = new Set([...this.players.values()].map(p => p.color));
+    const usedAv = new Set([...this.players.values()].map(p => p.avatar));
+    const want = client?.avatar;
     const p = {
       id: String(nextId++), name, client, bot: !client,
       color: COLORS.find(c => !used.has(c)) || pick(COLORS),
+      // o bicho que a pessoa escolheu, se ninguém na sala estiver com ele; senão um livre ao acaso
+      avatar: want && AVATARS.includes(want) && !usedAv.has(want) ? want : pick(AVATARS.filter(a => !usedAv.has(a))) || pick(AVATARS),
       pos: 0, stars: STARS.start, trophies: 0, items: [], lastChat: 0,
     };
     this.players.set(p.id, p);
     return p;
+  }
+  // troca de bicho: só para um que ninguém da sala esteja usando
+  setAvatar(p, a) {
+    if (!AVATARS.includes(a) || [...this.players.values()].some(o => o !== p && o.avatar === a)) return;
+    p.avatar = a; this.dirty = true;
   }
   addBot() {
     if (this.phase !== 'espera') return false;
@@ -277,9 +286,20 @@ export class Room {
   startMinigame() {
     this.turn = null;
     this.phase = 'minigame';
-    // sorteia o minigame, sem repetir o anterior (MINIGAME na sala fixa um só, para testes)
-    const pool = this.opts.minigame && MINIGAMES[this.opts.minigame] ? [this.opts.minigame] : MINIGAME_IDS.filter(id => id !== this.mgId || MINIGAME_IDS.length === 1);
-    this.mgId = pick(pool);
+    // saco embaralhado: só repete um minigame depois de passar por todos (a sala guarda o saco entre
+    // partidas). MINIGAME fixa um só, para testes.
+    if (this.opts.minigame && MINIGAMES[this.opts.minigame]) this.mgId = this.opts.minigame;
+    else {
+      if (!this.mgBag?.length) {
+        // os que fecharam o saco anterior vão para o fim do novo: entre duas vezes do mesmo
+        // minigame passam pelo menos metade dos outros
+        const recent = new Set((this.mgRecent || []).slice(-Math.floor(MINIGAME_IDS.length / 2)));
+        const bag = shuffle(MINIGAME_IDS.slice());
+        this.mgBag = [...bag.filter(id => !recent.has(id)), ...bag.filter(id => recent.has(id))];
+      }
+      this.mgId = this.mgBag.shift();
+      this.mgRecent = [...(this.mgRecent || []), this.mgId].slice(-MINIGAME_IDS.length);
+    }
     this.mg = MINIGAMES[this.mgId];
     this.run = this.mg.create(this.order, (Math.random() * 2 ** 31) | 0, { maxSec: this.mgMaxSec });
     this.botMem = new Map(this.order.map(id => [id, { skill: 0.7 + Math.random() * 0.8 }]));
@@ -406,7 +426,7 @@ export class Room {
       chest: this.chest, wait: Math.max(0, Math.round(this.wait * 10) / 10),
       orderRolls: Object.fromEntries(this.orderRolls), results: this.phase === 'premios' ? this.results : null, final: this.final,
       spectators: [...this.spectators].map(c => c.name),
-      players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, pos: p.pos, stars: p.stars, trophies: p.trophies, items: p.items })),
+      players: [...this.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar, bot: p.bot, pos: p.pos, stars: p.stars, trophies: p.trophies, items: p.items })),
     };
   }
   broadcastState() { this.broadcast(this.stateMsg()); }

@@ -56,7 +56,7 @@ h2 { font-size: 16px; margin: 18px 0 8px; color: #ccc; }
 #roomHead span { flex: 1; font-weight: 700; letter-spacing: 2px; }
 #roomHead button { padding: 5px 10px; font-size: 13px; }
 #plist { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
-.pl { display: grid; grid-template-columns: 20px 14px 1fr auto; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 8px; background: #201b35; border: 1px solid transparent; }
+.pl { display: grid; grid-template-columns: 20px 26px 1fr auto; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 8px; background: #201b35; border: 1px solid transparent; }
 .pl.turn { border-color: #ffd23f; box-shadow: 0 0 10px rgba(255,210,63,.25); }
 .pl.me .nm { text-decoration: underline; }
 .pl .ord { color: #999; font-size: 12px; text-align: right; }
@@ -81,3 +81,11 @@ h2 { font-size: 16px; margin: 18px 0 8px; color: #ccc; }
 #mapBtn.on { border-color: #ffd23f; color: #ffd23f; }
 .seqpad { display: flex; gap: 8px; justify-content: center; width: 100%; margin-top: 6px; }
 .seqpad button { font-size: 22px; min-width: 56px; }
+.avpick { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; }
+.avpick > span { font-size: 13px; color: #bbb; white-space: nowrap; }
+#avPick, .avrow { display: flex; flex-wrap: wrap; gap: 4px; }
+.av { font-size: 22px; width: 40px; height: 40px; padding: 0; border-radius: 12px 14px 11px 15px; background: rgba(255,255,255,.06); border: 2px solid transparent; cursor: pointer; }
+.av.on { border-color: #ffd23f; background: rgba(255,210,63,.18); }
+.av:disabled { opacity: .25; cursor: default; }
+.avt { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 9px 12px 8px 11px; font-size: 16px; flex: none; }
+#overlay .avrow { margin-top: 6px; max-width: 460px; }

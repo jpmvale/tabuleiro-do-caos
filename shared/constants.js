@@ -42,6 +42,8 @@ export const TURBO_BONUS = 4;
 export const MG_PRIZES = [10, 7, 5, 4, 3, 2, 1, 1, 0, 0];
 
 export const COLORS = ['#ff5a5a', '#4fa3ff', '#6ddb6d', '#ffd23f', '#c77dff', '#ff9f43', '#2ee6d6', '#ff6ec7', '#a3a3a3', '#8d6e63'];
+// bichos para a peça de cada um no tabuleiro (cada sala não repete)
+export const AVATARS = ['🦊', '🐸', '🐼', '🐨', '🐯', '🦁', '🐷', '🐵', '🐙', '🦉', '🐧', '🐢', '🦄', '🐰', '🐻', '🐮', '🦖', '🐝', '🦀', '🐳', '🦔', '🐌'];
 export const BOT_NAMES = ['Biscoito', 'Pipoca', 'Trovão', 'Tampinha', 'Faísca', 'Bolota', 'Rabisco', 'Paçoca', 'Cometa', 'Zé Dado'];
 
 export const roll = (rng = Math.random) => Math.floor(rng() * (DICE_MAX + 1));

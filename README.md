@@ -41,16 +41,17 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
   perdeu estrelas, festa para todos, troca de lugar com alguém, o baú foge, presente).
 - **Itens**: 🎲 Dado duplo (dois dados somados) · 🍄 Turbo (+4 no dado) · 🧤 Luva do ladrão (rouba até
   6 ⭐ de alguém) · 🪞 Espelho (troca de lugar com alguém).
-- **Minigame** no fim de cada rodada, sorteado sem repetir o anterior. Prêmio por colocação: 10, 7, 5, 4, 3, 2, 1, 1 ⭐; o 1º ainda ganha
+- **Minigame** no fim de cada rodada, de um saco embaralhado (todos saem antes de repetir). Prêmio por colocação: 10, 7, 5, 4, 3, 2, 1, 1 ⭐; o 1º ainda ganha
   um item. Empate divide a colocação.
 - **Fim**: depois das rodadas escolhidas (3, 5, 10 ou 15), vence quem tiver mais troféus; empate vai
   para quem tiver mais estrelas.
+- **Peças**: cada um escolhe um bicho (no lobby ou na sala de espera); dois na mesma sala não repetem.
 - Quem sai no meio da partida é substituído por um bot até o fim. Quem chega no meio assiste e entra na
   próxima partida.
 
 ## Minigames
 
-Um por rodada, sorteado sem repetir o anterior. Todos de 30 a 90 s, para 3 a 10 pessoas, com bots.
+Um por rodada, tirado de um saco embaralhado: todos saem antes de algum repetir, e entre duas vezes do mesmo passam pelo menos metade dos outros. Todos de 30 a 90 s, para 3 a 10 pessoas, com bots.
 
 - **Corredor**: cada um na sua raia, os mesmos obstáculos para todos, cada vez mais rápido. Pule com
   Espaço, ↑, clique ou toque. O último de pé vence.
