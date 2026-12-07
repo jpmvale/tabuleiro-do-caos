@@ -42,15 +42,47 @@ function makeBoard() {
   return spaces;
 }
 
-export const SPACES = makeBoard();
-export const next = i => (i + 1) % SPACE_COUNT;
-// quantas casas faltam de a até b andando para a frente
-export const distance = (a, b) => (b - a + SPACE_COUNT) % SPACE_COUNT;
-// casas do caminho de a até b (sem a, com b): a "luz dourada" até o baú
-export const pathTo = (a, b) => { const out = []; for (let i = next(a); ; i = next(i)) { out.push(i); if (i === b) return out; } };
+// Atalho do caos: corta o meio do tabuleiro de cima (casa 11) para baixo (casa 29). Metade do caminho,
+// mas quase só casas vermelhas e de sorte. Quem chega na casa 11 escolhe por onde seguir.
+export const FORK = 11, REJOIN = 29;
+const SHORTCUT_TYPES = ['vermelho', 'sorte', 'vermelho', 'item', 'sorte', 'vermelho', 'sorte', 'vermelho'];
+
+function addShortcut(spaces) {
+  const a = spaces[FORK], b = spaces[REJOIN], k = SHORTCUT_TYPES.length;
+  SHORTCUT_TYPES.forEach((type, j) => {
+    const t = (j + 1) / (k + 1);
+    spaces.push({ i: spaces.length, x: Math.round(a.x + (b.x - a.x) * t + 45 * Math.sin(t * Math.PI * 2)), y: Math.round(a.y + (b.y - a.y) * t), type, shortcut: true });
+  });
+  return spaces;
+}
+
+export const SPACES = addShortcut(makeBoard());
+// para onde cada casa leva: no laço, a seguinte; na bifurcação, as duas opções (a trilha primeiro)
+export const NEXT = SPACES.map(s => (s.shortcut ? [s.i + 1 < SPACES.length ? s.i + 1 : REJOIN] : [(s.i + 1) % SPACE_COUNT]));
+NEXT[FORK].push(SPACE_COUNT);
+
+// menor número de casas de cada casa até cada outra (andando só para a frente)
+const DIST = SPACES.map(({ i: from }) => {
+  const d = new Array(SPACES.length).fill(Infinity), q = [from];
+  d[from] = 0;
+  while (q.length) { const u = q.shift(); for (const v of NEXT[u]) if (d[v] === Infinity) { d[v] = d[u] + 1; q.push(v); } }
+  return d;
+});
+// quantas casas faltam de a até b (a volta inteira se a === b)
+export const distance = (a, b) => (a === b ? Math.min(...NEXT[a].map(n => 1 + DIST[n][b])) : DIST[a][b]);
+// casas do menor caminho de a até b (sem a, com b): a "luz dourada" até o baú
+export function pathTo(a, b) {
+  const out = [];
+  let cur = a;
+  do {
+    cur = NEXT[cur].reduce((best, n) => (DIST[n][b] < DIST[best][b] ? n : best), NEXT[cur][0]);
+    out.push(cur);
+  } while (cur !== b && out.length < SPACES.length);
+  return out;
+}
 
 // Casas onde o baú pode aparecer: qualquer uma menos o início e as vizinhas dele.
-export const CHEST_SPOTS = SPACES.filter(s => distance(0, s.i) >= 3 && distance(s.i, 0) >= 3).map(s => s.i);
+export const CHEST_SPOTS = SPACES.filter(s => !s.shortcut && s.i !== 0 && distance(0, s.i) >= 3 && distance(s.i, 0) >= 3).map(s => s.i);
 
 // Sorteia a nova casa do baú, longe de onde ele estava.
 export function pickChest(rng = Math.random, from = -1) {

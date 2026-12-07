@@ -29,6 +29,9 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 - **Seu turno**: use **1 item** (opcional) e role o **dado de 0 a 9**. A **luz dourada** mostra o caminho
   até o baú. Passou pelo baú com 40 ⭐? Escolha se abre. O tempo de decidir é limitado; se acabar, o dado
   rola sozinho (e o baú é aberto, se der).
+- **Atalho do caos**: no alto do tabuleiro a trilha se divide. O atalho corta o meio e leva para baixo na
+  metade das casas, mas é quase só casa vermelha e de sorte. Quem chega na bifurcação escolhe (se o tempo
+  acabar, segue a trilha).
 - **Casas**: azul +3 ⭐ · vermelha −3 ⭐ · item (ganha um, até 3 na mochila) · sorte (achou estrelas,
   perdeu estrelas, festa para todos, troca de lugar com alguém, o baú foge, presente).
 - **Itens**: 🎲 Dado duplo (dois dados somados) · 🍄 Turbo (+4 no dado) · 🧤 Luva do ladrão (rouba até
@@ -55,7 +58,7 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 ## Arquitetura
 
 - `shared/constants.js` regras (estrelas, baú, dado, itens, prêmios, tempos)
-- `shared/board.js` o tabuleiro (40 casas num laço), caminho até o baú e sorteio do baú
+- `shared/board.js` o tabuleiro (40 casas num laço + o atalho de 8), distâncias, caminho até o baú e sorteio do baú
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
 - `shared/corredor.js` + `shared/corredor-bot.js` Corredor; `shared/bomba.js` Bomba-relógio; `shared/kart.js` Racha de carrinhos (determinísticos pela semente)
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
@@ -65,6 +68,6 @@ inteira de 3 rodadas com duas pessoas e bots). `node tools/fotos.js /tmp/fotos` 
 ## Próximos passos
 
 - Mais minigames (a ideia é chegar a uns 6 a 8 para variar bastante).
-- Tabuleiro com bifurcações (escolher o caminho), mais de um mapa, perigos e NPCs entre as rodadas.
+- Mais de um tabuleiro, perigos e NPCs entre as rodadas.
 - Previsão local do pulo no minigame (hoje o pulo espera o servidor), controles de celular melhores, sons.
 - Deploy na VPS no molde do assassino (`docs-tec/deploy.md`).

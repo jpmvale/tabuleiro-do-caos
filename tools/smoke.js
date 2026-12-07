@@ -82,6 +82,7 @@ for (const [cl, id] of [[a, w.id], [b, wb.id]]) {
       } else cl.send({ t: 'roll' });
     }
     if (m.turn.step === 'bau') cl.send({ t: 'buy', yes: true });
+    if (m.turn.step === 'caminho') { assert.equal(m.turn.options.length, 2); cl.send({ t: 'path', to: m.turn.options[1] }); }
   });
 }
 

@@ -1,19 +1,26 @@
 // Regras puras: tabuleiro, baú e minigame (sem servidor).
 import assert from 'node:assert/strict';
-import { SPACES, SPACE_COUNT, SPACE, next, distance, pathTo, pickChest, CHEST_SPOTS } from '../shared/board.js';
+import { SPACES, SPACE_COUNT, SPACE, NEXT, FORK, REJOIN, distance, pathTo, pickChest, CHEST_SPOTS } from '../shared/board.js';
 import { createRun, stepRun, jump, ranking, rng32, RUN } from '../shared/corredor.js';
 import { botRun } from '../shared/corredor-bot.js';
 import { roll, DICE_MAX, MG_PRIZES, MAX_PLAYERS } from '../shared/constants.js';
 
 // tabuleiro
-assert.equal(SPACES.length, SPACE_COUNT);
+assert.ok(SPACES.length > SPACE_COUNT, 'tem atalho');
 assert.equal(SPACES[0].type, 'inicio');
 for (const s of SPACES) assert.ok(SPACE[s.type], `tipo ${s.type}`);
-for (let i = 0; i < SPACE_COUNT; i++) {
-  const a = SPACES[i], b = SPACES[next(i)];
-  const d = Math.hypot(a.x - b.x, a.y - b.y);
-  assert.ok(d > 40 && d < 90, `casas ${i} e ${next(i)} a ${d.toFixed(0)}`);
+for (const a of SPACES) for (const n of NEXT[a.i]) {
+  const b = SPACES[n], d = Math.hypot(a.x - b.x, a.y - b.y);
+  assert.ok(d > 40 && d < 90, `casas ${a.i} e ${n} a ${d.toFixed(0)}`);
 }
+// casas não se encostam (nem as do atalho com as do laço)
+for (const a of SPACES) for (const b of SPACES) if (a.i < b.i) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 36, `casas ${a.i} e ${b.i} encostadas`);
+// bifurcação: só a casa FORK tem duas saídas, e o atalho volta para REJOIN mais curto que a trilha
+assert.deepEqual(SPACES.filter(s => NEXT[s.i].length > 1).map(s => s.i), [FORK]);
+assert.ok(distance(NEXT[FORK][1], REJOIN) < distance(NEXT[FORK][0], REJOIN));
+assert.deepEqual(pathTo(FORK - 1, REJOIN + 1).slice(0, 2), [FORK, SPACE_COUNT], 'luz dourada usa o atalho quando compensa');
+// de qualquer casa dá para chegar em qualquer outra
+for (const a of SPACES) for (const b of SPACES) assert.ok(Number.isFinite(distance(a.i, b.i)), `${a.i} → ${b.i}`);
 assert.equal(distance(38, 2), 4);
 assert.deepEqual(pathTo(38, 1), [39, 0, 1]);
 assert.ok(!CHEST_SPOTS.includes(0));

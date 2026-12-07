@@ -147,13 +147,16 @@ function renderActions() {
         else h += `<span class="msg">${ITEMS[tu.item].icon} usado.</span>`;
         h += `<button class="primary" data-a="roll">🎲 Rolar o dado (Espaço)</button><span class="msg">Baú a ${distance(p.pos, S.chest)} casas</span>`;
       }
+    } else if (tu.step === 'caminho') {
+      h = '<span class="msg">Bifurcação! Por onde?</span>' + tu.options.map(o => `<button class="${SPACES[o].shortcut ? 'danger' : ''}" data-a="path" data-to="${o}">
+        ${SPACES[o].shortcut ? '⚡ Atalho do caos' : '➜ Seguir a trilha'}<small style="display:block;font-size:11px;color:#ccc">baú a ${1 + distance(o, S.chest)} casas${SPACES[o].shortcut ? ' · cheio de casas vermelhas' : ''}</small></button>`).join('');
     } else if (tu.step === 'bau') {
       h = `<span class="msg">Abrir o baú por <b>${STARS.chestCost} ⭐</b>? Você tem ${p.stars}.</span>
         <button class="gold" data-a="buy">🏆 Abrir</button><button data-a="nobuy">Agora não</button>`;
     } else h = `<span class="msg">Andando… faltam ${tu.left}</span>`;
   } else if (S.phase === 'tabuleiro' && tu) {
     const sp = SPACES[meP().pos];
-    h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
+    h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : tu.step === 'caminho' ? ' (escolhendo o caminho)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
   } else if (S.phase === 'minigame') h = mgId === 'bomba'
     ? '<span class="msg"><b>WASD</b> ou <b>setas</b> para andar (ou segure o mouse/dedo). Encoste em alguém para passar a 💣!</span>'
     : mgId === 'kart' ? '<span class="msg"><b>↑</b> acelera, <b>↓</b> freia, <b>← →</b> vira (ou segure o mouse/dedo para onde quer ir). 4 voltas!</span>'
@@ -170,6 +173,7 @@ $('actions').addEventListener('click', e => {
   if (a === 'roll') send({ t: 'roll' });
   if (a === 'buy') send({ t: 'buy', yes: true });
   if (a === 'nobuy') send({ t: 'buy', yes: false });
+  if (a === 'path') send({ t: 'path', to: +b.dataset.to });
   if (a === 'item') { const k = b.dataset.k; if (ITEMS[k].target) { picking = k; renderActions(); } else send({ t: 'item', k }); }
   if (a === 'target') { send({ t: 'item', k: picking, target: b.dataset.id }); picking = null; }
   if (a === 'cancel') { picking = null; renderActions(); }

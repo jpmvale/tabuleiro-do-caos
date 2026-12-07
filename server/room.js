@@ -2,7 +2,7 @@
 // estrelas, baú, itens e o minigame. O cliente só pede ("rolar", "usar item", "pular") e desenha.
 import { MIN_PLAYERS, MAX_PLAYERS, MAX_BOTS, STARS, ROUNDS, MAX_ITEMS, TIMES, ITEMS, ITEM_IDS,
   LUVA_STEAL, TURBO_BONUS, MG_PRIZES, COLORS, BOT_NAMES, roll } from '../shared/constants.js';
-import { SPACES, next, pickChest } from '../shared/board.js';
+import { SPACES, NEXT, pickChest, distance } from '../shared/board.js';
 import { MINIGAMES, MINIGAME_IDS } from '../shared/minigames.js';
 import { botItem, botBuys } from './bot.js';
 
@@ -159,6 +159,16 @@ export class Room {
     tu.step = 'andando'; this.wait = this.T.step;
     this.dirty = true;
   }
+  choosePath(p, to) {
+    const tu = this.turn;
+    if (this.phase !== 'tabuleiro' || tu?.pid !== p.id || tu.step !== 'caminho') return;
+    to = +to;
+    if (!tu.options.includes(to)) return;
+    tu.path = to; tu.options = null;
+    if (SPACES[to].shortcut) this.log(`${p.name} pegou o ⚡ Atalho do caos!`, 'bad');
+    tu.step = 'andando'; this.wait = 0;
+    this.walkStep();
+  }
   mgInput(p, m) { if (this.phase === 'minigame' && this.run) this.mg.input(this.run, p.id, m); }
   chat(p, text) {
     const now = Date.now();
@@ -218,7 +228,14 @@ export class Room {
   walkStep() {
     const tu = this.turn, p = this.players.get(tu.pid);
     if (tu.left <= 0) return this.land(p);
-    p.pos = next(p.pos); tu.left--;
+    const opts = NEXT[p.pos];
+    if (opts.length > 1 && tu.path == null) {
+      // bifurcação: quem joga escolhe (bots e tempo esgotado decidem sozinhos)
+      tu.step = 'caminho'; tu.options = opts; this.wait = this.T.chest; this.botT = this.T.botThink;
+      this.dirty = true;
+      return;
+    }
+    p.pos = opts.length > 1 ? tu.path : opts[0]; tu.path = null; tu.left--;
     this.wait = this.T.step;
     this.dirty = true;
     if (p.pos === this.chest) {
@@ -361,6 +378,13 @@ export class Room {
         return this.rollMove(p);
       }
       if (this.wait <= 0) this.rollMove(p);
+    } else if (tu.step === 'caminho') {
+      if (p.bot && this.botT <= 0) {
+        // vai pelo caminho mais curto até o baú; às vezes arrisca o atalho mesmo assim
+        const best = tu.options.slice().sort((a, b) => distance(a, this.chest) - distance(b, this.chest))[0];
+        return this.choosePath(p, Math.random() < 0.15 ? tu.options[1] : best);
+      }
+      if (this.wait <= 0) this.choosePath(p, tu.options[0]); // tempo esgotado: segue a trilha
     } else if (tu.step === 'bau') {
       if (p.bot && this.botT <= 0) return this.buy(p, botBuys(p));
       if (this.wait <= 0) this.buy(p, true); // tempo esgotado: abre (é quase sempre o que se quer)
@@ -375,7 +399,7 @@ export class Room {
   stateMsg() {
     return {
       t: 'state', code: this.code, phase: this.phase, host: this.hostId, rounds: this.rounds, round: this.round,
-      order: this.order, turn: this.turn && { pid: this.turn.pid, step: this.turn.step, item: this.turn.item, dice: this.turn.dice, total: this.turn.total, left: this.turn.left },
+      order: this.order, turn: this.turn && { pid: this.turn.pid, step: this.turn.step, options: this.turn.options || null, item: this.turn.item, dice: this.turn.dice, total: this.turn.total, left: this.turn.left },
       chest: this.chest, wait: Math.max(0, Math.round(this.wait * 10) / 10),
       orderRolls: Object.fromEntries(this.orderRolls), results: this.phase === 'premios' ? this.results : null, final: this.final,
       spectators: [...this.spectators].map(c => c.name),

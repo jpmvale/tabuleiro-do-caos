@@ -1,5 +1,5 @@
 // Desenho em canvas 2D: o tabuleiro e o minigame Corredor. Nada de rede aqui.
-import { SPACES, SPACE, BOARD_W, BOARD_H, pathTo } from '/shared/board.js';
+import { SPACES, SPACE, BOARD_W, BOARD_H, NEXT, SPACE_COUNT, FORK, pathTo } from '/shared/board.js';
 import { STARS } from '/shared/constants.js';
 import { RUN } from '/shared/corredor.js';
 import { BOMB } from '/shared/bomba.js';
@@ -29,7 +29,14 @@ export function drawBoard(ctx, cv, S, me, now, dt, fx) {
   // trilha
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.strokeStyle = '#3b2f5c'; ctx.lineWidth = 26 * s;
-  ctx.beginPath(); SPACES.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)))); ctx.closePath(); ctx.stroke();
+  ctx.beginPath(); SPACES.slice(0, SPACE_COUNT).forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)))); ctx.closePath(); ctx.stroke();
+  // atalho: trilha mais estreita e avermelhada
+  ctx.strokeStyle = '#4a2440'; ctx.lineWidth = 18 * s;
+  ctx.beginPath(); ctx.moveTo(X(SPACES[FORK].x), Y(SPACES[FORK].y));
+  for (let i = SPACE_COUNT; ; i = NEXT[i][0]) { ctx.lineTo(X(SPACES[i].x), Y(SPACES[i].y)); if (i < SPACE_COUNT) break; }
+  ctx.stroke();
+  ctx.fillStyle = '#ff9a9a'; ctx.font = `bold ${Math.round(12 * s)}px system-ui`; ctx.textAlign = 'left';
+  ctx.fillText('⚡ Atalho do caos', X(SPACES[SPACE_COUNT].x) + 22 * s, Y(SPACES[SPACE_COUNT].y));
 
   // luz dourada: de quem está jogando (ou de mim) até o baú
   const focus = S.players.find(p => p.id === (S.turn?.pid || me)) || S.players[0];

@@ -131,6 +131,7 @@ function onMsg(c, m) {
     case 'roll': if (p) room.roll(p); break;
     case 'item': if (p) room.useItem(p, String(m.k), m.target); break;
     case 'buy': if (p) room.buy(p, !!m.yes); break;
+    case 'path': if (p) room.choosePath(p, m.to); break;
     case 'mi': if (p) room.mgInput(p, m); break;
     case 'chat': if (p) room.chat(p, m.text); break;
   }
