@@ -64,6 +64,14 @@ Um por rodada, sorteado sem repetir o anterior. Todos de 30 a 90 s, para 3 a 10 
   quem estiver embaixo fica tonto e perde 2.
 - **Rei da colina**: 45 s. Ficar sozinho no círculo dourado soma pontos; dividido, quase nada. O círculo
   troca de lugar (o próximo aparece tracejado). Espaço (ou dois toques) dá um tranco que empurra.
+- **Toque no ritmo**: círculos numerados aparecem pela tela e um anel se fecha em cada um; clique (ou Z/X
+  com o mouse em cima) quando o anel encosta. Na hora certa vale 300, quase 100, atrasado 50; o combo soma
+  bônus e errar zera o combo. Mais pontos em uns 40 s vence.
+- **Holofotes**: arena no escuro, vista de cima. Os holofotes acendem 5 s depois do começo e vagam ao acaso
+  (com o tempo aparecem mais, crescem e passam a caçar). Ficou 1 s seguido na luz, saiu. A cada 5 s um
+  clarão rápido mostra onde todo mundo está. O último no escuro vence.
+- **Siga a sequência**: aparece uma sequência de setas; depois cada um repete com setas/WASD ou os botões.
+  Cada fase tem uma seta a mais; errou ou demorou, saiu. Quem for mais longe vence.
 
 Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 
@@ -72,7 +80,8 @@ Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 - `shared/constants.js` regras (estrelas, baú, dado, itens, prêmios, tempos)
 - `shared/board.js` os tabuleiros (grafos de casas montados a partir de pontos fixos e trilhas curvas), distâncias, caminho até o baú e sorteio do baú
 - `shared/minigames.js` registro dos minigames (todos com a mesma cara: criar, passo, entrada, classificação, foto, bot)
-- `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`: um arquivo por minigame,
+- `shared/corredor.js` (+ `corredor-bot.js`), `bomba.js`, `kart.js`, `chao.js`, `estrelas.js`, `colina.js`, `ritmo.js`,
+  `holofotes.js`, `sequencia.js`: um arquivo por minigame,
   determinístico pela semente; `shared/arena.js` o que as arenas vistas de cima têm em comum
 - `server/room.js` a partida: fases `espera → ordem → tabuleiro → minigame → prêmios → … → fim`
 - `server/bot.js` bots do tabuleiro (itens, baú) e do minigame (pulam com erro que cresce com a velocidade)
@@ -80,7 +89,6 @@ Andar nas arenas: WASD, setas, ou segurar o mouse/dedo na direção.
 
 ## Próximos passos
 
-- Mais minigames (a ideia é chegar a uns 6 a 8 para variar bastante).
-- Mais de um tabuleiro, perigos e NPCs entre as rodadas.
+- Mais tabuleiros, perigos e NPCs entre as rodadas.
 - Previsão local do pulo no minigame (hoje o pulo espera o servidor), controles de celular melhores, sons.
 - Deploy na VPS no molde do assassino (`docs-tec/deploy.md`).

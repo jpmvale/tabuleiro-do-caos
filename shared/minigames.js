@@ -7,6 +7,9 @@ import { botRun } from './corredor-bot.js';
 import { FLOOR, createFloor, stepFloor, floorInput, floorRanking, floorTiles, floorBot } from './chao.js';
 import { RAIN, createRain, stepRain, rainInput, rainRanking, rainBot } from './estrelas.js';
 import { HILL, createHill, stepHill, hillInput, hillRanking, hillBot } from './colina.js';
+import { BEAT, createBeat, stepBeat, beatHit, beatRanking, beatBot } from './ritmo.js';
+import { SPOT, createSpot, stepSpot, spotInput, spotRanking, spotBot, lightsOn, flashing } from './holofotes.js';
+import { SEQ, createSeq, stepSeq, seqKey, seqRanking, seqBot, showing, seqTimeLeft } from './sequencia.js';
 import { KART, createKart, stepKart, kartInput, kartRanking, kartBot } from './kart.js';
 
 const r = v => Math.round(v);
@@ -89,6 +92,47 @@ export const MINIGAMES = {
       p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), Math.round(p.score * 10) / 10, p.dashT > 0 ? 1 : 0, Math.round(p.cool * 10) / 10]),
     }),
     bot: hillBot,
+  },
+  ritmo: {
+    info: BEAT,
+    create: (ids, seed, opts) => createBeat(ids, seed, opts),
+    step: stepBeat,
+    input: (run, id, m) => { if (m.k === 'hit') beatHit(run, id, m.n, m.off); },
+    ranking: beatRanking,
+    // as notas próximas (o cliente desenha e mede o próprio atraso) e o placar
+    snap: run => ({
+      tt: Math.round(run.t * 1000) / 1000, end: run.end,
+      n: run.notes.filter(n => n.t > run.t - 0.6 && n.t < run.t + BEAT.approach + 0.6).map(n => [n.id, n.x, n.y, n.t, n.num]),
+      p: [...run.players.values()].map(p => [p.id, p.score, p.combo, p.last ? p.last.n : 0, p.last ? p.last.pts : -1]),
+    }),
+    bot: beatBot,
+  },
+  holofotes: {
+    info: SPOT,
+    create: (ids, seed, opts) => createSpot(ids, seed, opts),
+    step: stepSpot,
+    input: (run, id, m) => { if (m.k === 'mv') spotInput(run, id, m.x, m.y); },
+    ranking: spotRanking,
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, on: lightsOn(run) ? 1 : 0, fl: flashing(run) ? 1 : 0,
+      l: run.lights.map(L => [r(L.x), r(L.y), r(L.r)]),
+      p: [...run.players.values()].map(p => [p.id, r(p.x), r(p.y), p.alive ? 1 : 0, Math.round(p.expo * 100) / 100]),
+    }),
+    bot: spotBot,
+  },
+  sequencia: {
+    info: SEQ,
+    create: (ids, seed, opts) => createSeq(ids, seed, opts),
+    step: stepSeq,
+    input: (run, id, m) => { if (m.k === 'key') seqKey(run, id, m.d); },
+    ranking: seqRanking,
+    // a sequência só vai junto enquanto está sendo mostrada
+    snap: run => ({
+      tt: Math.round(run.t * 100) / 100, ph: run.ph, lv: run.level + 1, len: run.len, cur: showing(run),
+      sq: run.ph === 'ver' ? run.seq.slice(0, run.len) : null, left: Math.round(seqTimeLeft(run) * 10) / 10,
+      p: [...run.players.values()].map(p => [p.id, p.prog, p.alive ? 1 : 0, p.done ? 1 : 0]),
+    }),
+    bot: seqBot,
   },
 };
 export const MINIGAME_IDS = Object.keys(MINIGAMES);

@@ -1,12 +1,13 @@
 // Cliente: rede, lobby, painéis e o laço de desenho.
 import { ITEMS, STARS, MIN_PLAYERS, ROUNDS } from '/shared/constants.js';
 import { SPACE, getBoard, BOARDS } from '/shared/board.js';
-import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld } from './draw.js';
+import { camera, drawBoard, drawRun, drawBomb, drawKart, kartScreenToWorld, drawFloor, drawRain, drawHill, arenaScreenToWorld,
+  drawBeat, beatReset, beatOnSnap, beatTry, beatCursor, drawSpot, drawSeq } from './draw.js';
 import { beep } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina']);
+const ARENA_MG = new Set(['bomba', 'chao', 'estrelas', 'colina', 'holofotes']);
 const HINTS = {
   bomba: '<b>WASD</b> ou <b>setas</b> para andar (ou segure o mouse/dedo). Encoste em alguém para passar a 💣!',
   chao: '<b>WASD</b> ou <b>setas</b> (ou segure o mouse/dedo). Pisou, rachou; pisou de novo, caiu. Não fique parado!',
@@ -14,6 +15,9 @@ const HINTS = {
   colina: '<b>WASD</b>/<b>setas</b> andam, <b>Espaço</b> (ou dois toques) dá um tranco. Fique sozinho no círculo!',
   kart: '<b>↑</b> acelera, <b>↓</b> freia, <b>← →</b> vira (ou segure o mouse/dedo para onde quer ir). 4 voltas!',
   corredor: '<b>Espaço</b>, <b>↑</b>, clique ou toque para pular!',
+  ritmo: 'Clique (ou toque) no círculo quando o anel encostar nele. <b>Z</b>/<b>X</b> com o mouse em cima também vale.',
+  holofotes: 'Está escuro! <b>WASD</b>/<b>setas</b> (ou segure o mouse/dedo). Fuja das luzes: 1 s seguido nelas e você sai.',
+  sequencia: 'Decore e repita com <b>setas</b>/<b>WASD</b> ou os botões:',
 };
 let mgId = null, ws, me = null, S = null, roomCode = '', deadline = 0, snaps = [], picking = null, lastActions = '';
 const fx = { dice: null, floats: [] };
@@ -55,8 +59,8 @@ function onMsg(m) {
       if (m.k === 'trofeu') { fx.floats.push({ id: m.id, text: '🏆 +1', t0: performance.now() }); beep('trofeu'); }
       break;
     }
-    case 'mgstart': snaps = []; mgId = m.id; keys.clear(); lastMv = ''; break;
-    case 'mg': mgId = m.id; snaps.push({ ...m, at: performance.now() }); if (snaps.length > 30) snaps.shift(); break;
+    case 'mgstart': snaps = []; mgId = m.id; keys.clear(); lastMv = ''; beatReset(); break;
+    case 'mg': mgId = m.id; { const at = performance.now(); snaps.push({ ...m, at }); if (m.id === 'ritmo') beatOnSnap(m, at); } if (snaps.length > 30) snaps.shift(); break;
   }
 }
 
@@ -169,7 +173,7 @@ function renderActions() {
   } else if (S.phase === 'tabuleiro' && tu) {
     const sp = SPACES[meP().pos];
     h = `<span class="msg">Vez de <b>${esc(nameOf(tu.pid))}</b>${tu.step === 'bau' ? ' (decidindo se abre o baú)' : tu.step === 'caminho' ? ' (escolhendo o caminho)' : ''} · você está numa casa ${esc(SPACE[sp.type].name.split(':')[0].toLowerCase())}, a ${distance(p.pos, S.chest)} casas do baú</span>`;
-  } else if (S.phase === 'minigame') h = `<span class="msg">${HINTS[mgId] || ''}</span>`;
+  } else if (S.phase === 'minigame') h = `<span class="msg">${HINTS[mgId] || ''}</span>` + (mgId === 'sequencia' ? `<span class="seqpad">${SEQ_KEYS.map((d, i) => `<button data-a="seq" data-d="${i}">${d}</button>`).join('')}</span>` : '');
   if (h !== lastActions) { el.innerHTML = h; lastActions = h; }
 }
 
@@ -183,6 +187,7 @@ $('actions').addEventListener('click', e => {
   if (a === 'buy') send({ t: 'buy', yes: true });
   if (a === 'nobuy') send({ t: 'buy', yes: false });
   if (a === 'path') send({ t: 'path', to: +b.dataset.to });
+  if (a === 'seq') send({ t: 'mi', k: 'key', d: +b.dataset.d });
   if (a === 'item') { const k = b.dataset.k; if (ITEMS[k].target) { picking = k; renderActions(); } else send({ t: 'item', k }); }
   if (a === 'target') { send({ t: 'item', k: picking, target: b.dataset.id }); picking = null; }
   if (a === 'cancel') { picking = null; renderActions(); }
@@ -217,6 +222,8 @@ function renderOverlay() {
 
 // ---------- entrada ----------
 const keys = new Set();
+const SEQ_KEYS = ['⬆️', '➡️', '⬇️', '⬅️'];
+const SEQ_CODE = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 let lastMv = '', pointer = null, lastTap = 0;
 const MOVE_KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 // Racha de carrinhos: virar/acelerar pelas teclas, ou um ponto-alvo pelo mouse/dedo
@@ -254,6 +261,14 @@ addEventListener('keydown', e => {
   if (S.turn?.pid === me && S.turn.step === 'caminho' && /^Digit[1-9]$/.test(e.code)) {
     const o = S.turn.options[+e.code.slice(5) - 1]; if (o != null) send({ t: 'path', to: o }); return;
   }
+  if (S.phase === 'minigame' && mgId === 'sequencia') {
+    if (SEQ_CODE[e.code] != null && !e.repeat) { send({ t: 'mi', k: 'key', d: SEQ_CODE[e.code] }); e.preventDefault(); }
+    return;
+  }
+  if (S.phase === 'minigame' && mgId === 'ritmo') {
+    if ((e.code === 'KeyZ' || e.code === 'KeyX') && !e.repeat && mousePos) { const m = beatTry(mousePos[0], mousePos[1], performance.now(), snaps); if (m) send(m); }
+    return;
+  }
   if (S.phase === 'minigame' && (ARENA_MG.has(mgId) || mgId === 'kart')) {
     if (MOVE_KEYS[e.code]) { keys.add(e.code); sendMove(); e.preventDefault(); }
     if (e.code === 'Space' && mgId === 'colina' && !e.repeat) { send({ t: 'mi', k: 'dash' }); e.preventDefault(); }
@@ -271,10 +286,13 @@ $('view').addEventListener('pointerdown', e => {
   if (S?.phase !== 'minigame') return;
   if (mgId === 'colina' && e.timeStamp - lastTap < 300) send({ t: 'mi', k: 'dash' });
   lastTap = e.timeStamp;
+  if (mgId === 'ritmo') { const p = toCanvas(e); const m = beatTry(p[0], p[1], performance.now(), snaps); if (m) send(m); return; }
+  if (mgId === 'sequencia') return;
   if (ARENA_MG.has(mgId) || mgId === 'kart') { pointer = toCanvas(e); $('view').setPointerCapture(e.pointerId); sendMove(); }
   else send({ t: 'mi', k: 'jump' });
 });
-$('view').addEventListener('pointermove', e => { if (pointer) pointer = toCanvas(e); });
+let mousePos = null;
+$('view').addEventListener('pointermove', e => { mousePos = toCanvas(e); if (mgId === 'ritmo') beatCursor(...mousePos); if (pointer) pointer = toCanvas(e); });
 const release = () => { if (pointer) { pointer = null; sendMove(); } };
 $('view').addEventListener('pointerup', release);
 $('view').addEventListener('pointercancel', release);
@@ -307,7 +325,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('hidden')) {
     if (cv.width !== Math.round(cv.getBoundingClientRect().width * devicePixelRatio)) resize();
-    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
+    if (S.phase === 'minigame') ({ bomba: drawBomb, kart: drawKart, chao: drawFloor, estrelas: drawRain, colina: drawHill, ritmo: drawBeat, holofotes: drawSpot, sequencia: drawSeq }[mgId] || drawRun)(ctx, cv, S, me, snaps, now);
     else drawBoard(ctx, cv, S, me, now, dt, fx, S.turn?.pid === me && S.turn.step === 'caminho' ? S.turn.options : null);
     fx.floats = fx.floats.filter(f => now - f.t0 < 1800);
     const left = Math.max(0, (deadline - now) / 1000);

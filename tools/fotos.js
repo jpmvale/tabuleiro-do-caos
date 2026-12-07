@@ -40,6 +40,8 @@ await page.waitForFunction(() => document.querySelector('#tPhase').textContent.i
 await page.waitForTimeout(5000);
 await page.keyboard.press('Space');
 await page.screenshot({ path: `${OUT}/6-minigame.png` });
+await page.waitForTimeout(6000);
+await page.screenshot({ path: `${OUT}/6b-minigame.png` });
 await page.waitForFunction(() => document.querySelector('#tPhase').textContent.includes('Prêmios'), null, { timeout: 60000 });
 await page.screenshot({ path: `${OUT}/7-premios.png` });
 console.log(errs.length ? `erros no navegador:\n${errs.join('\n')}` : 'sem erros no navegador');

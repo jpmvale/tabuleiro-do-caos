@@ -8,6 +8,9 @@ import { KART, TRACK } from '/shared/kart.js';
 import { FLOOR } from '/shared/chao.js';
 import { RAIN } from '/shared/estrelas.js';
 import { HILL } from '/shared/colina.js';
+import { BEAT, judge } from '/shared/ritmo.js';
+import { SPOT } from '/shared/holofotes.js';
+import { SEQ_ICONS } from '/shared/sequencia.js';
 
 const ICON = { item: '🎁', sorte: '?', inicio: '★' };
 
@@ -525,4 +528,150 @@ export function drawHill(ctx, cv, S, me, snaps, now) {
     const rows = b.p.slice().sort((p, q) => q[3] - p[3]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', p[3].toFixed(1), p[0] === me]; });
     scoreboard(ctx, rows, `👑 Pontos · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
   }
+}
+
+// ---------- minigame Toque no ritmo ----------
+// relógio da música no cliente: hora local − atraso estimado (o menor atraso visto, subindo devagar)
+const beat = { off: null, hits: new Map(), pops: [], cursor: null };
+export function beatReset() { beat.off = null; beat.hits.clear(); beat.pops = []; }
+export function beatOnSnap(m, at) { const est = at / 1000 - m.tt; beat.off = beat.off == null ? est : Math.min(beat.off + 0.004, est); }
+const songT = now => now / 1000 - (beat.off ?? 0);
+export function beatCursor(px, py) { beat.cursor = [px, py]; }
+// tenta acertar a nota sob (px, py); devolve a jogada para mandar ao servidor, ou null
+export function beatTry(px, py, now, snaps) {
+  const b = snaps.at(-1), w = arenaScreenToWorld(px, py);
+  if (!b || !w || beat.off == null) return null;
+  const t = songT(now);
+  const cand = b.n.filter(([id, x, y, nt]) => !beat.hits.has(id) && Math.hypot(w[0] - x, w[1] - y) <= BEAT.r * 1.15 && Math.abs(t - nt) <= BEAT.windows[2][0] + 0.12)
+    .sort((p, q) => p[3] - q[3])[0];
+  if (!cand) return null;
+  const off = t - cand[3], pts = judge(off);
+  beat.hits.set(cand[0], pts);
+  beat.pops.push({ x: cand[1], y: cand[2], pts, t0: now });
+  return pts ? { t: 'mi', k: 'hit', n: cand[0], off: Math.round(off * 1000) / 1000 } : null;
+}
+const COMBO_COLORS = ['#ff6ec7', '#4fa3ff', '#6ddb6d', '#ffb12a'];
+export function drawBeat(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#100c1e'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), v = fit(cv, BEAT.w, BEAT.h, 20);
+  arenaView = v; bombView = null;
+  const { s } = v, X = x => v.ox + x * s, Y = y => v.oy + y * s;
+  const g = ctx.createRadialGradient(X(BEAT.w / 2), Y(BEAT.h / 2), 20, X(BEAT.w / 2), Y(BEAT.h / 2), BEAT.w * 0.6 * s);
+  g.addColorStop(0, '#2a1f4a'); g.addColorStop(1, '#151028');
+  ctx.fillStyle = g; ctx.fillRect(X(0), Y(0), BEAT.w * s, BEAT.h * s);
+  const t = songT(now), R = BEAT.r * s;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // de trás para a frente: a próxima nota fica por cima
+  const visible = b.n.filter(([id, , , nt]) => nt - t < BEAT.approach && t - nt < 0.25 && !beat.hits.has(id)).sort((p, q) => q[3] - p[3]);
+  for (const [id, x, y, nt, num] of visible) {
+    const k = (nt - t) / BEAT.approach, fade = k > 0.85 ? (1 - k) / 0.15 : 1;
+    const late = t > nt + BEAT.windows[2][0];
+    ctx.globalAlpha = late ? Math.max(0, 1 - (t - nt) / 0.25) * 0.5 : fade;
+    ctx.beginPath(); ctx.arc(X(x), Y(y), R, 0, Math.PI * 2); ctx.fillStyle = COMBO_COLORS[id % 4]; ctx.fill();
+    ctx.lineWidth = 4 * s; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(R * 0.9)}px system-ui`; ctx.fillText(String(num), X(x), Y(y) + 2);
+    if (k > 0) { ctx.beginPath(); ctx.arc(X(x), Y(y), R * (1 + 2.2 * k), 0, Math.PI * 2); ctx.lineWidth = 3 * s; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+  beat.pops = beat.pops.filter(p => now - p.t0 < 700);
+  for (const p of beat.pops) {
+    const a = (now - p.t0) / 700;
+    ctx.globalAlpha = 1 - a; ctx.font = `bold ${Math.round(26 * s)}px system-ui`;
+    ctx.fillStyle = { 300: '#7fe0ff', 100: '#8fe39a', 50: '#ffd23f', 0: '#ff6a6e' }[p.pts];
+    ctx.fillText(p.pts ? String(p.pts) : '✕', X(p.x), Y(p.y) - a * 30 * s); ctx.globalAlpha = 1;
+  }
+  // erros que o servidor marcou (nota passou sem clique)
+  const mine = b.p.find(p => p[0] === me);
+  if (mine && mine[4] === 0 && !beat.hits.has(mine[3])) { beat.hits.set(mine[3], 0); }
+  if (beat.cursor) { ctx.beginPath(); ctx.arc(beat.cursor[0], beat.cursor[1], 9, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,210,63,.9)'; ctx.fill(); }
+  if (!countdown(ctx, cv, b.tt)) {
+    const byId = new Map(S.players.map(p => [p.id, p]));
+    const rows = b.p.slice().sort((p, q) => q[1] - p[1]).map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', `${p[1]}${p[2] > 1 ? ` ×${p[2]}` : ''}`, p[0] === me]; });
+    scoreboard(ctx, rows, `🎵 Pontos · ${Math.max(0, b.end - b.tt).toFixed(0)} s`);
+  }
+}
+
+// ---------- minigame Holofotes ----------
+export function drawSpot(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const fr = arenaFrame(cv, snaps, now, SPOT.w, SPOT.h), { b, s, X, Y } = fr;
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  const floor = alpha => {
+    ctx.globalAlpha = alpha; ctx.fillStyle = '#3a3550'; ctx.fillRect(X(0), Y(0), SPOT.w * s, SPOT.h * s);
+    ctx.strokeStyle = '#4d4768'; ctx.lineWidth = 1;
+    for (let x = 0; x <= SPOT.w; x += 45) { ctx.beginPath(); ctx.moveTo(X(x), Y(0)); ctx.lineTo(X(x), Y(SPOT.h)); ctx.stroke(); }
+    for (let y = 0; y <= SPOT.h; y += 45) { ctx.beginPath(); ctx.moveTo(X(0), Y(y)); ctx.lineTo(X(SPOT.w), Y(y)); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  };
+  const people = alpha => {
+    for (const p of b.p) {
+      if (!p[3]) continue;
+      const [x, y] = lerpPos(fr, p), pl = byId.get(p[0]) || { name: '?', color: '#888' };
+      ctx.globalAlpha = alpha; dot(ctx, X(x), Y(y), SPOT.r * s, pl.color, p[0] === me, pl.name + (p[0] === me ? ' (você)' : ''), s); ctx.globalAlpha = 1;
+      if (p[4] > 0) { ctx.beginPath(); ctx.arc(X(x), Y(y), (SPOT.r + 6) * s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p[4] / SPOT.burn)); ctx.lineWidth = 4 * s; ctx.strokeStyle = '#ff4a4a'; ctx.stroke(); }
+    }
+  };
+  // clarão fraquinho: todo mundo aparece, bem apagado
+  if (b.fl) { floor(0.22); people(0.45); }
+  // contorno da arena, sempre visível de leve
+  ctx.strokeStyle = 'rgba(120,110,170,.35)'; ctx.lineWidth = 2; ctx.strokeRect(X(0), Y(0), SPOT.w * s, SPOT.h * s);
+  if (b.on) {
+    // luz: chão e pessoas só aparecem dentro dela
+    ctx.save(); ctx.beginPath();
+    for (const [x, y, r] of b.l) { ctx.moveTo(X(x) + r * s, Y(y)); ctx.arc(X(x), Y(y), r * s, 0, Math.PI * 2); }
+    ctx.clip(); floor(1); people(1);
+    for (const [x, y, r] of b.l) {
+      const g = ctx.createRadialGradient(X(x), Y(y), 0, X(x), Y(y), r * s);
+      g.addColorStop(0, 'rgba(255,240,180,.35)'); g.addColorStop(1, 'rgba(255,220,120,.05)');
+      ctx.fillStyle = g; ctx.fillRect(X(x) - r * s, Y(y) - r * s, r * 2 * s, r * 2 * s);
+    }
+    ctx.restore();
+  } else if (b.tt >= 0) {
+    // ainda aquecendo: só o contorno piscando
+    for (const [x, y, r] of b.l) {
+      ctx.beginPath(); ctx.arc(X(x), Y(y), r * s, 0, Math.PI * 2);
+      ctx.setLineDash([6, 8]); ctx.lineWidth = 2; ctx.strokeStyle = `rgba(255,220,120,${0.25 + 0.2 * Math.sin(now / 90)})`; ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  if (!countdown(ctx, cv, b.tt)) {
+    const alive = b.p.filter(p => p[3]).length, mine = b.p.find(p => p[0] === me);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
+    const msg = !b.on ? `Os holofotes acendem em ${Math.max(0, SPOT.warmup - b.tt).toFixed(0)} s — decore onde você está!`
+      : mine && !mine[3] ? `Você foi pego pela luz · ${alive} ainda no escuro`
+      : mine && mine[4] > 0 ? '⚠️ VOCÊ ESTÁ NA LUZ! SAIA!' : `${alive} no escuro · próximo clarão em ${(SPOT.flashEvery - (b.tt % SPOT.flashEvery)).toFixed(0)} s`;
+    if (mine && mine[4] > 0) ctx.fillStyle = '#ff6a6e';
+    ctx.fillText(msg, cv.width / 2, 64);
+  }
+}
+
+// ---------- minigame Siga a sequência ----------
+export function drawSeq(ctx, cv, S, me, snaps, now) {
+  ctx.fillStyle = '#14101f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!snaps.length) return;
+  const b = snaps.at(-1), cx = cv.width / 2, cy = cv.height * 0.42;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (countdown(ctx, cv, b.tt)) return;
+  const mine = b.p.find(p => p[0] === me);
+  ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 20px system-ui';
+  ctx.fillText(`Fase ${b.lv} · ${b.len} setas`, cx, 70);
+  const big = Math.min(160, cv.height * 0.22);
+  if (b.ph === 'ver') {
+    ctx.fillStyle = '#ccc'; ctx.font = '18px system-ui'; ctx.fillText('Decore!', cx, cy - big * 0.9);
+    if (b.cur >= 0 && b.sq) { ctx.font = `${big}px system-ui`; ctx.fillText(SEQ_ICONS[b.sq[b.cur]], cx, cy); }
+    for (let i = 0; i < b.len; i++) { ctx.beginPath(); ctx.arc(cx + (i - (b.len - 1) / 2) * 22, cy + big * 0.85, 6, 0, Math.PI * 2); ctx.fillStyle = i <= b.cur ? '#ffd23f' : '#444'; ctx.fill(); }
+  } else if (b.ph === 'vez') {
+    const done = mine?.[3], out = mine && !mine[2];
+    ctx.fillStyle = out ? '#ff6a6e' : done ? '#8fe39a' : '#fff'; ctx.font = `bold ${Math.round(big * 0.35)}px system-ui`;
+    ctx.fillText(out ? 'Você saiu' : done ? 'Certo! Esperando os outros…' : 'Sua vez! Repita as setas', cx, cy - big * 0.4);
+    if (mine) for (let i = 0; i < b.len; i++) { ctx.beginPath(); ctx.arc(cx + (i - (b.len - 1) / 2) * 26, cy + big * 0.2, 8, 0, Math.PI * 2); ctx.fillStyle = i < mine[1] ? '#8fe39a' : '#444'; ctx.fill(); }
+    const w = Math.min(400, cv.width * 0.5);
+    ctx.fillStyle = '#333'; ctx.fillRect(cx - w / 2, cy + big * 0.5, w, 10);
+    ctx.fillStyle = '#ffb12a'; ctx.fillRect(cx - w / 2, cy + big * 0.5, w * Math.min(1, b.left / (2 + b.len * 0.75)), 10);
+  } else { ctx.fillStyle = '#ccc'; ctx.font = '20px system-ui'; ctx.fillText('Próxima fase: mais uma seta…', cx, cy); }
+  // quem ainda está no jogo
+  const byId = new Map(S.players.map(p => [p.id, p]));
+  const rows = b.p.map(p => { const pl = byId.get(p[0]) || {}; return [pl.name || '?', pl.color || '#888', !p[2] ? '✕' : p[3] ? '✓' : b.ph === 'vez' ? `${p[1]}/${b.len}` : '…', p[0] === me]; });
+  scoreboard(ctx, rows, '🧠 Na disputa');
 }
